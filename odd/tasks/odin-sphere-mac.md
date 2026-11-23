@@ -28,7 +28,7 @@ Resolved decisions (user, session 2026-11-23):
 
 ## Tasks
 
-- T1 (S5, D1-D3) Scaffold: folder, git repo, README with full roadmap, LICENSE GPL-2.0, GitHub private remote + initial push. — commit: pending
+- T1 (S5, D1-D3) Scaffold: folder, git repo, README with full roadmap, LICENSE GPL-2.0, GitHub private remote + initial push. — commit: cffa74a
 - T2 (S4, D4) Import upstream: add saulob remote, bring main history, map the tree (loader/, runtime/, gpu/shadps4/, launcher), record baseline docs. — commit: pending
 - T3 (S2) macOS toolchain baseline: CMake + AppleClang build of launcher and tools on arm64; pin dependencies; document build steps in docs/. — commit: pending
 - T4 (S2) Vulkan-on-macOS spike: evaluate MoltenVK (Vulkan 1.3) vs Metal path for gpu/shadps4 video core; decide with a written ADR. — commit: pending
