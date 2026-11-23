@@ -1,6 +1,9 @@
 # macOS
 .DS_Store
 
+# PS4 game dumps — game files are never committed (user supplies their own dump)
+CUSA*/
+
 # Build trees
 build/
 cmake-build-*/
