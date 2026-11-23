@@ -68,8 +68,9 @@ What our own opencrown-mac project contributes to this one, license by license:
 Phase detail and acceptance criteria live in [`odd/tasks/odin-sphere-mac.md`](odd/tasks/odin-sphere-mac.md).
 
 - [x] **Phase 0 — Foundation.** Folder, repository, research, this roadmap, GPL-2.0 license. (T1)
-- [ ] **Phase 1 — Upstream import.** Bring `saulob/odin-sphere-leifthrasir-pc` history into this
+- [x] **Phase 1 — Upstream import.** Bring `saulob/odin-sphere-leifthrasir-pc` history into this
       repo, map the tree (loader, runtime, `gpu/shadps4`, launcher), record the baseline. (T2)
+      → baseline recorded in `docs/UPSTREAM-BASELINE.md`
 - [ ] **Phase 2 — Toolchain baseline (Rosetta 2 path).** CMake + AppleClang building the port as
       Mach-O **x86_64** on Apple Silicon, running under Rosetta 2; launcher and tools build and
       start; pin dependencies; document the build in `docs/`. (T3)
