@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+
+# Build trees
+build/
+cmake-build-*/
+*.o
+*.a
+
+# Upstream runtime dirs (never committed; created next to a local dump)
+user/
+game/
+logs/
+cache/
+*.log
