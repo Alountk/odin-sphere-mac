@@ -14,7 +14,10 @@ PS4 system libraries (HLE). It is **not an emulator**.
 
 - **Base:** fork of saulob's PC port (Windows native, Linux experimental), which already runs the
   original eboot with a shadPS4-derived Vulkan renderer.
-- **Target:** macOS on Apple Silicon (arm64), built with CMake + AppleClang.
+- **Target:** macOS on Apple Silicon, in two stages: first the upstream x86-64 build running under
+  **Rosetta 2** (fast path to a playable build), then a **native arm64** build via static
+  recompilation of the eboot — so the game keeps working after Rosetta 2's full support ends
+  (macOS 27 is the last full-support release; macOS 28, fall 2027, keeps it for legacy software).
 - **Graphics path:** to be decided by a spike — MoltenVK (Vulkan 1.3 on Metal) vs a Metal backend
   (Phase 3 ADR).
 
@@ -45,6 +48,21 @@ Investigated before starting (see `odd/tasks/odin-sphere-mac.md`, Log L2–L4):
 - **Shared engine knowledge**: Vanillaware's asset formats (FTEX/FMBS/CRI) and PS4 HLE patterns
   carry over from Dragon's Crown — reused as *knowledge*, not as code.
 
+## Reusable from opencrown-mac
+
+What our own opencrown-mac project contributes to this one, license by license:
+
+- **`linux-port/recomp/` — the static x86-64 → arm64 recompiler (MIT, written in our fork).**
+  Generic for any PS4 PIE eboot; differential-tested. It is the backbone of Phase 8 and it is
+  MIT, so it can ship inside this GPL-2.0-or-later repository without any conflict.
+- **Packaging scripts and tests (MIT)**: `play-mac.sh`, `make-app-mac.sh`, `t7_compare.py` —
+  templates for the macOS app bundle and verification.
+- **Experience (no license needed)**: AppleClang/CMake on arm64, Mach-O gotchas, eboot
+  first-boot diagnostics workflow, diff-test methodology, notarization lessons.
+- **Not reusable without a new permission from Nezara**: OpenCrown's loader/HLE/renderer code
+  (`NOTICE.md:7` — the current permission only covers the macOS release of OpenCrown itself).
+  Not needed either: the fork already ships saulob's own GPL loader/HLE for this game.
+
 ## Roadmap
 
 Phase detail and acceptance criteria live in [`odd/tasks/odin-sphere-mac.md`](odd/tasks/odin-sphere-mac.md).
@@ -52,18 +70,24 @@ Phase detail and acceptance criteria live in [`odd/tasks/odin-sphere-mac.md`](od
 - [x] **Phase 0 — Foundation.** Folder, repository, research, this roadmap, GPL-2.0 license. (T1)
 - [ ] **Phase 1 — Upstream import.** Bring `saulob/odin-sphere-leifthrasir-pc` history into this
       repo, map the tree (loader, runtime, `gpu/shadps4`, launcher), record the baseline. (T2)
-- [ ] **Phase 2 — Toolchain baseline.** CMake + AppleClang arm64: build the launcher and tools on
-      macOS; pin dependencies; document the build in `docs/`. (T3)
+- [ ] **Phase 2 — Toolchain baseline (Rosetta 2 path).** CMake + AppleClang building the port as
+      Mach-O **x86_64** on Apple Silicon, running under Rosetta 2; launcher and tools build and
+      start; pin dependencies; document the build in `docs/`. (T3)
 - [ ] **Phase 3 — Graphics decision.** Spike MoltenVK (Vulkan 1.3) vs a Metal path for the
-      shadPS4-derived video core; write the ADR; pick one. (T4)
-- [ ] **Phase 4 — Loader/HLE on macOS.** Platform shims and first boot of the user's decrypted
-      dump up to the diagnostics log (no game files in the repo). (T5)
+      shadPS4-derived video core; write the ADR; pick one (valid for both stages). (T4)
+- [ ] **Phase 4 — Loader/HLE on macOS (Rosetta 2).** Platform shims and first boot of the user's
+      decrypted dump up to the diagnostics log (no game files in the repo). (T5)
 - [ ] **Phase 5 — Systems parity.** Input (DualSense/DualShock + keyboard), audio, saves under
       `~/Library/Application Support`. (T6)
-- [ ] **Phase 6 — Playable.** Verified playthrough on Apple Silicon with the user's own dump. (T7)
-- [ ] **Phase 7 — Packaging.** `.app` bundle, launcher UX, DMG, install-from-PKG docs, distribution. (T8)
-- [ ] **Phase 8 — Upstream sync.** Keep merging saulob's releases; contribute macOS fixes upstream
-      where accepted. (T9)
+- [ ] **Phase 6 — Playable under Rosetta 2.** Verified playthrough on Apple Silicon with the
+      user's own dump. (T7)
+- [ ] **Phase 7 — Packaging (x86_64/Rosetta).** `.app` bundle, launcher UX, DMG, install-from-PKG
+      docs, distribution. (T8)
+- [ ] **Phase 8 — Native arm64, no Rosetta.** Static recompilation of the eboot with our MIT
+      recompiler from opencrown-mac, bridged to saulob's runtime; the long-term path after
+      Rosetta 2's full support ends. (T10)
+- [ ] **Phase 9 — Upstream sync.** Keep merging saulob's releases; contribute macOS fixes upstream
+      where accepted. (T9, continuous)
 
 ## Working rules
 
