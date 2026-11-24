@@ -121,3 +121,9 @@ Delivery order after D6: T1 → T2 → T3 → T4 → **T10** → T5 → T6 → T
 - The user (human tester) played the whole first chapter without further crashes.
 - Remaining unsupported mnemonics in the generated code are data decoded as code (cli/sti/int1/sldt/verr/...), except `enter`/`leave`/`rcl`/`rcr`/`xlat`, to be watched.
 
+### L24 (2026-11-24) — T8 phase a: self-contained .app bundle
+- `tools/package-macos.sh` builds `dist/Odin Sphere Leifthrasir.app` (gitignored): arm64 executable, Homebrew dylib closure rewritten to `@rpath` in `Contents/Frameworks`, KosmicKrisp dylib in Frameworks, its ICD manifest in `Resources/vulkan` (library_path `../../Frameworks/...`), Info.plist, ad-hoc signature with allow-jit + disable-library-validation entitlements, and a self-containment check (no `/opt/homebrew` or `/usr/local` reference left).
+- `vk_platform.cpp` `SelectBundledIcd`: uses `<exe>/../Resources/vulkan` when it exists, else the executable directory (dev builds unchanged).
+- Verified: `codesign --verify --deep --strict` passes; the bundled binary run with `env -i` (no Homebrew env) creates the KosmicKrisp device and renders at 59.6 FPS.
+- Open for T8: the KosmicKrisp dylib comes from the Android emulator SDK (Mesa, MIT) — decide a redistributable source (build Mesa) before publishing; notarization/Gatekeeper (ad-hoc only); app icon (`tools/make-app-icon.py`); DMG; launcher UX; install docs.
+

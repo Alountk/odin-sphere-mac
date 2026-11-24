@@ -273,7 +273,12 @@ static void SelectBundledIcd() {
         char path[PATH_MAX];
         u32 length = PATH_MAX;
         _NSGetExecutablePath(path, &length);
-        return std::filesystem::path(path).parent_path();
+        const auto exe_dir = std::filesystem::path(path).parent_path();
+        // Inside an .app the ICD manifest lives in Resources (code signing seals MacOS and
+        // Frameworks for code only); a development build keeps it beside the executable.
+        const auto bundled = exe_dir / ".." / "Resources" / "vulkan";
+        return std::filesystem::is_directory(bundled) ? std::filesystem::weakly_canonical(bundled)
+                                                      : exe_dir;
     }();
     setenv("VK_DRIVER_FILES", icd_path.c_str(), true);
 }
