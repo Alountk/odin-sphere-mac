@@ -74,6 +74,11 @@ if (OSL_TARGET_ARCH MATCHES "^(arm64|aarch64)$")
     file(GLOB OSL_RECOMP_SHARDS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/build/recomp-eboot/*.cpp")
     list(LENGTH OSL_RECOMP_SHARDS OSL_RECOMP_SHARD_COUNT)
     message(STATUS "Recompiled eboot shards: ${OSL_RECOMP_SHARD_COUNT}")
+    # Linked system modules, recompiled from the user's own sce_module/*.prx (link order: libc, then Fios2).
+    file(GLOB OSL_RECOMP_LIBC_SHARDS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/build/recomp-libc/*.cpp")
+    file(GLOB OSL_RECOMP_FIOS2_SHARDS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/build/recomp-fios2/*.cpp")
+    list(LENGTH OSL_RECOMP_LIBC_SHARDS OSL_RECOMP_LIBC_COUNT)
+    list(LENGTH OSL_RECOMP_FIOS2_SHARDS OSL_RECOMP_FIOS2_COUNT)
 endif()
 
 set(OSL_RUNTIME_SOURCES
@@ -147,7 +152,14 @@ endif()
 # The loader <-> static-recompiler bridge and the recompiled eboot shards, only where the recomp
 # runtime is built (arm64). The x86_64 differential build links neither (T10.c).
 if (TARGET dcp_rt)
-    target_sources(odin_sphere_leifthrasir PRIVATE src/recomp_host.cpp ${OSL_RECOMP_SHARDS})
+    target_sources(odin_sphere_leifthrasir PRIVATE src/recomp_host.cpp ${OSL_RECOMP_SHARDS}
+                   ${OSL_RECOMP_LIBC_SHARDS} ${OSL_RECOMP_FIOS2_SHARDS})
+    if (OSL_RECOMP_LIBC_COUNT GREATER 0)
+        target_compile_definitions(odin_sphere_leifthrasir PRIVATE OSL_RECOMP_LIBC=1)
+    endif()
+    if (OSL_RECOMP_FIOS2_COUNT GREATER 0)
+        target_compile_definitions(odin_sphere_leifthrasir PRIVATE OSL_RECOMP_FIOS2=1)
+    endif()
     target_link_libraries(odin_sphere_leifthrasir PRIVATE dcp_rt)
     if (OSL_RECOMP_SHARD_COUNT GREATER 0)
         target_compile_definitions(odin_sphere_leifthrasir PRIVATE OSL_RECOMP_EBOOT=1)

@@ -15,6 +15,10 @@ extern "C" {
  * image bounds for foreign-call diagnostics and the generic host-service handler. */
 void recomp_prepare(void *image, uint64_t size);
 
+/* Registers the recompiled code of linked module `index` (link order: 0 = libc.prx, 1 = libSceFios2.prx)
+ * mapped at `base` (`size` bytes). Modules without a recompiled artifact are reported and left unregistered. */
+void recomp_register_module(unsigned index, void *base, uint64_t size);
+
 /* Runs the module initializer at guest image offset init_off on the guest main stack.
  * Returns the initializer's result (guest rax truncated to int). */
 int recomp_module_init(void *image, uint64_t init_off, void *stack_top);

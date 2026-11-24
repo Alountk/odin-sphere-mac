@@ -99,6 +99,7 @@ bool decode(const uint8_t* code, size_t avail, uint64_t addr, Insn& out) {
             }
             if (o.mem.index != ZYDIS_REGISTER_NONE) d.index = gpr_index(o.mem.index, h);
             d.scale = o.mem.scale ? o.mem.scale : 1;
+            d.tls = o.mem.segment == ZYDIS_REGISTER_FS || o.mem.segment == ZYDIS_REGISTER_GS;
             if (o.mem.disp.has_displacement) d.disp = o.mem.disp.value;
         } else if (o.type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {
             d.kind = OpKind::Imm;

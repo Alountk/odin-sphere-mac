@@ -1275,6 +1275,7 @@ int main(int argc, char **argv) {
 #endif
 #if defined(__aarch64__)
     recomp_prepare(image, size);
+    for (uint64_t m=0;m<module_count;++m) recomp_register_module((unsigned)m,image+modules[m].base,modules[m].size);
 #endif
     if (native_libc) {
         for (uint64_t m=0;m<module_count;++m) {

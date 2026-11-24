@@ -80,10 +80,12 @@ struct Lifter {
 
     static bool gpr(const Operand& o) { return o.kind == OpKind::Reg && o.reg != kNoReg; }
 
-    std::string addr(const Operand& m) const {
+    // `with_segment` is false for lea, which computes an offset and ignores any segment override.
+    std::string addr(const Operand& m, bool with_segment = true) const {
         if (m.base == kRip) return fmt("(%s + 0x%llxull)", img.c_str(), (unsigned long long)m.rip_target);
         std::string e;
         auto add = [&](const std::string& t) { e += e.empty() ? t : " + " + t; };
+        if (with_segment && m.tls) add("c->tls_base");
         if (m.base != kNoReg) add(fmt("r[%d]", m.base));
         if (m.index != kNoReg) add(m.scale == 1 ? fmt("r[%d]", m.index) : fmt("r[%d] * %d", m.index, m.scale));
         if (m.disp || e.empty()) add(fmt("(u64)%lldll", (long long)m.disp));
@@ -814,7 +816,7 @@ struct Lifter {
         const int N = d.bits;
 
         if (mn == "mov") return emit(write(d, read(s, N)));
-        if (mn == "lea") return emit(write(d, addr(s)));
+        if (mn == "lea") return emit(write(d, addr(s, false)));
         if (mn == "movzx") return emit(write(d, read(s, N)));
         if (mn == "movsx" || mn == "movsxd") return emit(write(d, read(s, N, true)));
         if (mn == "movbe") {

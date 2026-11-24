@@ -23,6 +23,7 @@ struct Operand {
     // Mem
     int8_t base = kNoReg, index = kNoReg;
     uint8_t scale = 1;
+    bool tls = false;        // fs: or gs: segment override (both map to the guest TCB base, Ctx::tls_base)
     int64_t disp = 0;
     uint64_t rip_target = 0; // kRip: the absolute guest address, already resolved
     // Imm

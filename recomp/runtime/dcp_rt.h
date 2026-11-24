@@ -39,7 +39,8 @@ struct Fpu {
 struct Ctx {
     u64 r[16];
     u64 rflags;  // only meaningful when built with DCP_TEST_FLAGS (the differential tests)
-    u64 pad_[3];
+    u64 tls_base;  // guest fs/gs segment base (the PS4 TCB); the lifter adds it to fs:/gs: memory operands
+    u64 pad_[2];
     Vec x[16];   // ymm0..15
     Fpu fpu;
 };

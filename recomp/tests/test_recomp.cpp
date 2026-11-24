@@ -267,6 +267,29 @@ static void test_indirect_call_operand_order() {
     CHECK(read != std::string::npos && push != std::string::npos && read < push);
 }
 
+static void test_tls_segment_operands() {
+    // mov rax, fs:[0x10] / mov rax, gs:[rcx+8] read through the guest TCB base; lea ignores the override; plain operands never do.
+    const uint8_t fs_load[] = {0x64, 0x48, 0x8b, 0x04, 0x25, 0x10, 0x00, 0x00, 0x00};
+    const uint8_t gs_load[] = {0x65, 0x48, 0x8b, 0x41, 0x08};
+    const uint8_t gs_lea[] = {0x65, 0x48, 0x8d, 0x41, 0x08};
+    const uint8_t plain[] = {0x48, 0x8b, 0x41, 0x08};
+    Insn i;
+    CHECK(decode(fs_load, sizeof fs_load, 0x1000, i) && i.ops[1].kind == OpKind::Mem && i.ops[1].tls);
+    CHECK(decode(gs_load, sizeof gs_load, 0x1000, i) && i.ops[1].tls && i.ops[1].base == 1 && i.ops[1].disp == 8);
+    CHECK(decode(plain, sizeof plain, 0x1000, i) && !i.ops[1].tls);
+    const std::set<uint64_t> fns{0x1000};
+    auto lifted = [&](const uint8_t* b, size_t n) {
+        std::vector<uint8_t> code(b, b + n);
+        code.push_back(0xc3);
+        const Function fn = discover_function(code.data(), code.size(), 0x1000, 0x1000, code.size());
+        return lift_function(fn, fns, "eboot", false).code;
+    };
+    CHECK(lifted(fs_load, sizeof fs_load).find("c->tls_base") != std::string::npos);
+    CHECK(lifted(gs_load, sizeof gs_load).find("c->tls_base + r[1]") != std::string::npos);
+    CHECK(lifted(gs_lea, sizeof gs_lea).find("tls_base") == std::string::npos);
+    CHECK(lifted(plain, sizeof plain).find("tls_base") == std::string::npos);
+}
+
 static void test_site_hooks() {
     // 0x1000 cmp edi,0 ; 0x1003 jne 0x100b ; 0x1005 mov eax,10 ; 0x100a ret ; 0x100b mov eax,20 ; 0x1010 ret
     const uint8_t code[] = {0x83, 0xff, 0x00, 0x75, 0x06, 0xb8, 0x0a, 0x00, 0x00, 0x00, 0xc3, 0xb8, 0x14, 0x00, 0x00, 0x00, 0xc3};
@@ -401,6 +424,7 @@ int main() {
     test_byte_patches();
     test_site_hooks();
     test_indirect_call_operand_order();
+    test_tls_segment_operands();
     test_eh_frame();
     if (g_fail) return 1;
     std::puts("recomp: all tests passed");

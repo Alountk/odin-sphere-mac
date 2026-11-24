@@ -16,6 +16,14 @@
 extern "C" void dcp_register_eboot(unsigned long long img_base, unsigned long long img_size);
 #endif
 
+#if defined(OSL_RECOMP_LIBC)
+extern "C" void dcp_register_libc(unsigned long long img_base, unsigned long long img_size);
+#endif
+#if defined(OSL_RECOMP_FIOS2)
+extern "C" void dcp_register_fios2(unsigned long long img_base, unsigned long long img_size);
+#endif
+extern "C" uintptr_t runtime_guest_tls_base(void);  // runtime_thread.c (macOS): the host thread's guest TCB
+
 namespace {
 
 // Runs the recompiled guest code at image offset `off` with SysV arguments a0..a2 in rdi..rdx
@@ -25,6 +33,7 @@ namespace {
 dcp::rt::u64 call_guest_at(void *image, dcp::rt::u64 off, dcp::rt::u64 a0, dcp::rt::u64 a1,
                            dcp::rt::u64 a2, void *stack_top) {
     dcp::rt::Ctx c{};
+    c.tls_base = runtime_guest_tls_base();  // the calling host thread's guest TCB (fs:/gs: operands)
     dcp::rt::u64 sp = (dcp::rt::u64)(uintptr_t)stack_top & ~15ull;
     sp -= 8;
     dcp::rt::st<dcp::rt::u64>(sp, 0);  // the entry's return address: returning leaves the guest
@@ -56,6 +65,20 @@ void recomp_prepare(void *image, uint64_t size) {
     dcp::rt::install_generic_foreign();
     std::printf("recomp: registered the eboot image (%llu bytes) and the host-service handler\n",
                 (unsigned long long)size);
+}
+
+void recomp_register_module(unsigned index, void *base, uint64_t size) {
+    const unsigned long long b = (unsigned long long)(uintptr_t)base, n = (unsigned long long)size;
+    switch (index) {
+#if defined(OSL_RECOMP_LIBC)
+    case 0: dcp_register_libc(b, n); std::printf("recomp: registered module 0 (libc) at %p, %llu bytes\n", base, n); return;
+#endif
+#if defined(OSL_RECOMP_FIOS2)
+    case 1: dcp_register_fios2(b, n); std::printf("recomp: registered module 1 (Fios2) at %p, %llu bytes\n", base, n); return;
+#endif
+    default: break;
+    }
+    std::fprintf(stderr, "recomp: warning: no recompiled artifact for linked module %u\n", index);
 }
 
 int recomp_module_init(void *image, uint64_t init_off, void *stack_top) {

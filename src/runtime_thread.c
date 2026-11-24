@@ -120,12 +120,12 @@ static void set_gs(void *base) {
 #define tls_block_alloc(size) _aligned_malloc(size,64)
 #else
 #ifdef __APPLE__
-/* macOS (T5): %gs is the host TLS on Darwin; needs a different guest-TCB strategy. */
-static void set_gs(void *base) {
-    (void)base;
-    fprintf(stderr, "STOP: guest TLS GS base is not implemented on macOS yet (T5)\n");
-    exit(21);
-}
+/* macOS: %gs/%fs belong to the host on Darwin (arm64 has no segment registers at all). The guest runs as
+ * statically recompiled code whose fs:/gs: operands add Ctx::tls_base, so "setting GS" is recording the
+ * TCB per host thread; the recomp bridge copies it into each guest Ctx (runtime_guest_tls_base). */
+static __thread uintptr_t guest_tls_base;
+static void set_gs(void *base) { guest_tls_base=(uintptr_t)base; }
+uintptr_t runtime_guest_tls_base(void) { return guest_tls_base; }
 #else
 static void set_gs(void *base) {
     if (syscall(SYS_arch_prctl,ARCH_SET_GS,(unsigned long)base)) { perror("STOP: arch_prctl(ARCH_SET_GS)"); exit(21); }
