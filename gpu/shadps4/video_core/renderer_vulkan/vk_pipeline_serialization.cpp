@@ -37,7 +37,13 @@
 
 namespace Serialization {
 /* You should increment versions below once corresponding serialization scheme is changed. */
-static constexpr u32 ShaderBinaryVersion = 8u; // osl: recompiler modernization (SPIR-V changes)
+// osl: recompiler modernization (SPIR-V changes). The blob carries the SRT walker as machine code,
+// so an arm64 build never reads x86-64 walkers (and the other way around).
+#if defined(__aarch64__)
+static constexpr u32 ShaderBinaryVersion = 8u | 0x100u;
+#else
+static constexpr u32 ShaderBinaryVersion = 8u;
+#endif
 static constexpr u32 ShaderMetaVersion = 9u; // osl: RuntimeInfo, sharp and resource layouts; sealed blobs
 static constexpr u32 PipelineKeyVersion = 6u; // osl: sealed keys with stage hashes and the discard FS
 } // namespace Serialization

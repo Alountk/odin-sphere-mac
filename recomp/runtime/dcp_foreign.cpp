@@ -19,8 +19,12 @@ void generic_foreign(Ctx* c, u64 target) {
         std::fflush(nullptr);
         std::abort();
     }
-    using Service = u64 (*)(u64, u64, u64, u64, u64, u64, double, double, double, double, double, double, double,
-                            double);
+    // Integer arguments 7..10 live on the guest stack above the return address ([rsp+8], ...); the host
+    // ABI takes them in x6/x7 and its own stack (arm64) or on its stack (x86-64) from the same list.
+    using Service = u64 (*)(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, double, double, double, double,
+                            double, double, double, double);
+    u64 stk[4];
+    std::memcpy(stk, reinterpret_cast<const void*>(c->r[RSP] + 8), sizeof stk);
     double fp[8];
     for (int i = 0; i < 8; ++i) std::memcpy(&fp[i], &c->x[i].q, sizeof fp[0]);
     struct Scope {  // the host service may call back into guest code (call_guest)
@@ -29,7 +33,7 @@ void generic_foreign(Ctx* c, u64 target) {
         ~Scope() { g_current_ctx = prev; }
     } scope(c);
     const u64 ret = reinterpret_cast<Service>(target)(c->r[RDI], c->r[RSI], c->r[RDX], c->r[RCX], c->r[R8], c->r[R9],
-                                                      fp[0], fp[1], fp[2], fp[3], fp[4], fp[5], fp[6], fp[7]);
+                                                      stk[0], stk[1], stk[2], stk[3], fp[0], fp[1], fp[2], fp[3], fp[4], fp[5], fp[6], fp[7]);
     c->r[RAX] = ret;
     c->r[RSP] += 8;  // the callee's ret: the guest return address is popped, execution resumes after the call
 }

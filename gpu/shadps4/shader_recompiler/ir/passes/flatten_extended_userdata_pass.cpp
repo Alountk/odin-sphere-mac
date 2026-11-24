@@ -27,9 +27,18 @@
 #include "shader_recompiler/ir/reg.h"
 #include "shader_recompiler/ir/srt_gvn_table.h"
 #include "shader_recompiler/ir/value.h"
+#ifdef ARCH_ARM64
+#include <atomic>
+#include <pthread.h>
+#include <sys/mman.h>
+#include <sys/ucontext.h>
+#include <libkern/OSCacheControl.h>
+#include "shader_recompiler/ir/passes/srt_walker_a64.h"
+#endif
+
+#if defined(ARCH_X86_64) || defined(ARCH_ARM64)
 
 #ifdef ARCH_X86_64
-
 using namespace Xbyak::util;
 
 static Xbyak::CodeGenerator g_srt_codegen(32_MB);
@@ -68,8 +77,78 @@ PFN_SrtWalker RegisterWalkerCode(const u8* ptr, size_t size) {
 
 } // namespace Shader
 
+#else // ARCH_ARM64
+
+// osl: the arm64 walker is native code in an executable (MAP_JIT) buffer. It has no relocations,
+// so a walker loaded from the pipeline cache is copied in as is.
+class SrtCodeBuffer {
+public:
+    static constexpr size_t Capacity = 32u << 20;
+
+    // Appends a walker; the caller holds g_srt_codegen_mutex.
+    const u8* Append(const void* data, size_t size) {
+        if (!base) {
+            void* mem = mmap(nullptr, Capacity, PROT_READ | PROT_WRITE | PROT_EXEC,
+                             MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
+            ASSERT_MSG(mem != MAP_FAILED, "cannot map the SRT walker code buffer");
+            base = static_cast<u8*>(mem);
+        }
+        const size_t offset = (used.load() + 15) & ~size_t{15};
+        ASSERT_MSG(offset + size <= Capacity, "SRT walker code buffer is full");
+        u8* dst = base + offset;
+        pthread_jit_write_protect_np(0);
+        std::memcpy(dst, data, size);
+        pthread_jit_write_protect_np(1);
+        sys_icache_invalidate(dst, size);
+        used.store(offset + size);
+        return dst;
+    }
+    const u8* Start() const {
+        return base;
+    }
+    size_t Size() const {
+        return used.load();
+    }
+
+private:
+    u8* base = nullptr;
+    std::atomic<size_t> used{0};
+};
+
+static SrtCodeBuffer g_srt_code;
+// osl: the shader compiler and the background cache warm-up append walkers from different
+// threads.
+static std::mutex g_srt_codegen_mutex;
+
+namespace {
+static bool SrtWalkerSignalHandler(void* context, void* fault_address);
+}
+
+static void RegisterSrtWalkerFaultHandler() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        // Call after the memory invalidation handler
+        constexpr u32 priority = 1;
+        Core::Signals::Instance()->RegisterAccessViolationHandler(SrtWalkerSignalHandler,
+                                                                  priority);
+    });
+}
+
+namespace Shader {
+
+PFN_SrtWalker RegisterWalkerCode(const u8* ptr, size_t size) {
+    std::scoped_lock lock{g_srt_codegen_mutex};
+    RegisterSrtWalkerFaultHandler();
+    return reinterpret_cast<PFN_SrtWalker>(const_cast<u8*>(g_srt_code.Append(ptr, size)));
+}
+
+} // namespace Shader
+
+#endif // ARCH_X86_64 / ARCH_ARM64
+
 namespace {
 
+#ifdef ARCH_X86_64
 static void DumpSrtProgram(const Shader::Info& info, const u8* code, size_t codesize) {
     using namespace Common::FS;
 
@@ -192,6 +271,54 @@ static bool SrtWalkerSignalHandler(void* context, void* fault_address) {
 
     return true;
 }
+#else // ARCH_ARM64
+
+static void DumpSrtProgram(const Shader::Info& info, const u8* code, size_t codesize) {
+    using namespace Common::FS;
+
+    const auto dump_dir = GetUserPath(PathType::ShaderDir) / "dumps";
+    if (!std::filesystem::exists(dump_dir)) {
+        std::filesystem::create_directories(dump_dir);
+    }
+    const auto filename = fmt::format("{}_{:#018x}.srtprogram.txt", info.hw_stage, info.pgm_hash);
+    const auto file = IOFile{dump_dir / filename, FileAccessMode::Create, FileType::TextFile};
+    for (size_t i = 0; i + 4 <= codesize; i += 4) {
+        u32 word;
+        std::memcpy(&word, code + i, sizeof(word));
+        file.WriteString(fmt::format("{:08x}\n", word));
+    }
+}
+
+// osl: a walk ahead of the game (draw preparation) may follow a pointer into memory the game has
+// reused since. The load that faulted reads 0 (x86 patches the instruction; here the walker is
+// run again with the same result, the load is simply skipped).
+static bool SrtWalkerSignalHandler(void* context, void* fault_address) {
+    const u8* code_start = g_srt_code.Start();
+    const u8* code = static_cast<const u8*>(Common::GetRip(context));
+    if (!code_start || code < code_start || code >= code_start + g_srt_code.Size()) {
+        return false; // Not in SRT code range
+    }
+    if (runtime_fault_recover) {
+        return false;
+    }
+    u32 insn;
+    std::memcpy(&insn, code, sizeof(insn));
+    const bool ldr_imm = (insn & 0xBFC00000u) == 0xB9400000u;
+    const bool ldr_reg = (insn & 0xBFE00C00u) == 0xB8600800u;
+    if (!ldr_imm && !ldr_reg) {
+        return false; // not a walker load: a real fault
+    }
+    auto& state = static_cast<ucontext_t*>(context)->uc_mcontext->__ss;
+    state.__x[insn & 31] = 0;
+    state.__pc += 4;
+    static std::atomic<u32> logged{0};
+    if (logged++ < 32) {
+        LOG_WARNING(Render_Recompiler, "Skipped SRT walker load at {}, fault address {}",
+                    static_cast<const void*>(code), fault_address);
+    }
+    return true;
+}
+#endif
 
 using namespace Shader;
 
@@ -290,6 +417,7 @@ static inline void SetFlatbufOffset(IR::Inst* inst, u16 offset) {
     UNREACHABLE_MSG("Instruction not supported");
 }
 
+#ifdef ARCH_X86_64
 static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& pass_info,
                           const IR::Value& off_dw);
 
@@ -558,6 +686,8 @@ static bool EmitComputeOffsetBitFieldUExtract(Xbyak::CodeGenerator& c, Xbyak::Re
     return true;
 }
 
+#endif // ARCH_X86_64
+
 static bool IsAllowedOffsetInstruction(const IR::Inst* inst) {
     switch (inst->GetOpcode()) {
     case IR::Opcode::GetUserData:
@@ -581,6 +711,7 @@ static bool IsAllowedOffsetInstruction(const IR::Inst* inst) {
     }
 }
 
+#ifdef ARCH_X86_64
 static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& pass_info,
                           const IR::Value& off_dw) {
     ASSERT(reg != ecx && reg != edx);
@@ -741,6 +872,243 @@ static void GenerateSrtProgram(Info& info, PassInfo& pass_info) {
 
     info.srt_info.flattened_bufsize_dw = pass_info.dst_off_dw;
 }
+
+#else // ARCH_ARM64
+
+using A64 = SrtA64::Assembler;
+using SrtA64::RegDst;
+using SrtA64::RegSrc;
+using SrtA64::RegTmp0;
+using SrtA64::RegTmp1;
+using SrtA64::RegVal;
+
+static bool ComputeOffset(A64& c, int reg, PassInfo& pass_info, const IR::Value& off_dw);
+
+// Evaluates an operand, an immediate or an instruction, into w[reg].
+static bool EvalOperand(A64& c, int reg, PassInfo& pass_info, const IR::Value& value) {
+    if (value.IsImmediate()) {
+        c.MovImm32(reg, value.U32());
+        return true;
+    }
+    return ComputeOffset(c, reg, pass_info, value);
+}
+
+// w[reg] = op(arg0, arg1). `op(c, rd, a, b)` combines two registers; operands that are
+// immediates go through w11, a second sub-expression through the stack.
+template <typename Op>
+static bool EmitBinary(A64& c, int reg, PassInfo& pass_info, IR::Inst* inst, Op op) {
+    ASSERT(!inst->AreAllArgsImmediates());
+    const IR::Value a0 = inst->Arg(0);
+    const IR::Value a1 = inst->Arg(1);
+    if (a0.IsImmediate()) {
+        if (!ComputeOffset(c, reg, pass_info, a1)) {
+            return false;
+        }
+        c.MovImm32(RegTmp0, a0.U32());
+        op(c, reg, RegTmp0, reg);
+    } else if (a1.IsImmediate()) {
+        if (!ComputeOffset(c, reg, pass_info, a0)) {
+            return false;
+        }
+        c.MovImm32(RegTmp0, a1.U32());
+        op(c, reg, reg, RegTmp0);
+    } else {
+        if (!ComputeOffset(c, reg, pass_info, a0)) {
+            return false;
+        }
+        c.Push(reg);
+        if (!ComputeOffset(c, reg, pass_info, a1)) {
+            c.DropSlots(1);
+            return false;
+        }
+        c.Pop(RegTmp0);
+        op(c, reg, RegTmp0, reg);
+    }
+    return true;
+}
+
+// w[reg] = (arg0 >> arg1) & ((1 << arg2) - 1), the counts modulo 32 like the x86 walker.
+static bool EmitBitFieldUExtract(A64& c, int reg, PassInfo& pass_info, IR::Inst* inst) {
+    ASSERT(!inst->AreAllArgsImmediates());
+    if (!EvalOperand(c, reg, pass_info, inst->Arg(0))) {
+        return false;
+    }
+    c.Push(reg);
+    if (!EvalOperand(c, reg, pass_info, inst->Arg(1))) {
+        c.DropSlots(1);
+        return false;
+    }
+    c.Pop(RegTmp0);
+    c.Lsr(RegTmp0, RegTmp0, reg);
+    c.Push(RegTmp0);
+    if (!EvalOperand(c, reg, pass_info, inst->Arg(2))) {
+        c.DropSlots(1);
+        return false;
+    }
+    c.MovImm32(RegTmp1, 1);
+    c.Lsl(RegTmp1, RegTmp1, reg);
+    c.Dec(RegTmp1);
+    c.Pop(RegTmp0);
+    c.And(reg, RegTmp0, RegTmp1);
+    return true;
+}
+
+static bool ComputeOffset(A64& c, int reg, PassInfo& pass_info, const IR::Value& off_dw) {
+    ASSERT(reg != RegTmp0 && reg != RegTmp1 && reg != SrtA64::RegAddr);
+    auto inst = off_dw.Inst();
+    switch (inst->GetOpcode()) {
+    case IR::Opcode::GetUserData:
+        c.LdrW(reg, RegDst, static_cast<u32>(inst->Arg(0).ScalarReg()) << 2);
+        return true;
+    case IR::Opcode::ReadConst:
+    case IR::Opcode::ReadConstBuffer:
+        if (u16 offset = GetFlatbufOffset(pass_info.DeduplicateInstruction(inst)); offset != 0) {
+            c.LdrW(reg, RegDst, static_cast<u32>(offset) << 2);
+            return true;
+        }
+        return false;
+    case IR::Opcode::IAdd32:
+        return EmitBinary(c, reg, pass_info, inst,
+                          [](A64& c, int d, int a, int b) { c.Add(d, a, b); });
+    case IR::Opcode::ISub32:
+        return EmitBinary(c, reg, pass_info, inst,
+                          [](A64& c, int d, int a, int b) { c.Sub(d, a, b); });
+    case IR::Opcode::IMul32:
+        return EmitBinary(c, reg, pass_info, inst,
+                          [](A64& c, int d, int a, int b) { c.Mul(d, a, b); });
+    case IR::Opcode::ShiftLeftLogical32:
+        // osl: the x86 emitter mishandles an immediate base with a computed count
+        // (shifts the immediate by count << imm); this is arg0 << arg1.
+        return EmitBinary(c, reg, pass_info, inst,
+                          [](A64& c, int d, int a, int b) { c.Lsl(d, a, b); });
+    case IR::Opcode::ShiftRightLogical32:
+        return EmitBinary(c, reg, pass_info, inst,
+                          [](A64& c, int d, int a, int b) { c.Lsr(d, a, b); });
+    case IR::Opcode::BitwiseAnd32:
+        return EmitBinary(c, reg, pass_info, inst,
+                          [](A64& c, int d, int a, int b) { c.And(d, a, b); });
+    case IR::Opcode::BitwiseOr32:
+        return EmitBinary(c, reg, pass_info, inst,
+                          [](A64& c, int d, int a, int b) { c.Orr(d, a, b); });
+    case IR::Opcode::BitwiseXor32:
+        return EmitBinary(c, reg, pass_info, inst,
+                          [](A64& c, int d, int a, int b) { c.Eor(d, a, b); });
+    case IR::Opcode::BitwiseNot32:
+        ASSERT(!inst->AreAllArgsImmediates());
+        if (!EvalOperand(c, reg, pass_info, inst->Arg(0))) {
+            return false;
+        }
+        c.Mvn(reg, reg);
+        return true;
+    case IR::Opcode::UMin32:
+        return EmitBinary(c, reg, pass_info, inst, [](A64& c, int d, int a, int b) {
+            c.Cmp(a, b);
+            c.Csel(d, a, b, SrtA64::Cond::LO);
+        });
+    case IR::Opcode::UMax32:
+        return EmitBinary(c, reg, pass_info, inst, [](A64& c, int d, int a, int b) {
+            c.Cmp(a, b);
+            c.Csel(d, a, b, SrtA64::Cond::HI);
+        });
+    case IR::Opcode::BitFieldUExtract:
+        return EmitBitFieldUExtract(c, reg, pass_info, inst);
+    default:
+        LOG_ERROR(Render_Recompiler, "Unexpected instruction for offset computation, {}",
+                  magic_enum::enum_name(inst->GetOpcode()));
+        return false;
+    }
+}
+
+static inline bool PushPtr(A64& c, PassInfo& pass_info, const IR::Value& off_dw) {
+    c.Push(RegSrc);
+    if (off_dw.IsImmediate()) {
+        c.LdrX(RegSrc, RegSrc, off_dw.U32() << 2);
+    } else {
+        if (!ComputeOffset(c, RegVal, pass_info, off_dw)) {
+            // osl: the walker goes on after a failure; the push above must not stay unpopped.
+            c.Pop(RegSrc);
+            return false;
+        }
+        c.Lsl2(RegVal);
+        c.LdrXReg(RegSrc, RegSrc, RegVal);
+    }
+    c.Mask48(RegSrc);
+    return true;
+}
+
+static void VisitPointer(const IR::Value& off_dw, IR::Inst* subtree, PassInfo& pass_info,
+                         A64& c) {
+    if (subtree->GetOpcode() == IR::Opcode::ReadConst && subtree->Flags<u16>() == 0 ||
+        subtree->GetOpcode() == IR::Opcode::ReadConstBuffer &&
+            subtree->Flags<IR::BufferInstInfo>().flatbuf_off_dw == 0) {
+        return;
+    }
+
+    if (!PushPtr(c, pass_info, off_dw)) {
+        LOG_ERROR(Render_Recompiler, "Failed to compute offset for SRT walker");
+        return;
+    }
+    PassInfo::PtrUserList* use_list = pass_info.GetUsesAsPointer(subtree);
+    ASSERT(use_list);
+
+    // First copy all the src data from this tree level, so that data contiguous in the guest SRT
+    // stays contiguous in the flattened buffer.
+    for (auto [src_off_dw, use] : *use_list) {
+        if (src_off_dw.IsImmediate()) {
+            c.LdrW(RegVal, RegSrc, src_off_dw.U32() << 2);
+        } else {
+            if (!ComputeOffset(c, RegVal, pass_info, src_off_dw)) {
+                LOG_ERROR(Render_Recompiler, "Failed to compute offset for SRT walker");
+                continue;
+            }
+            c.Lsl2(RegVal);
+            c.LdrWReg(RegVal, RegSrc, RegVal);
+        }
+        c.StrW(RegVal, RegDst, static_cast<u32>(pass_info.dst_off_dw) << 2);
+
+        SetFlatbufOffset(use, pass_info.dst_off_dw);
+        pass_info.dst_off_dw++;
+    }
+
+    // Then visit any children used as pointers
+    for (const auto [src_off_dw, use] : *use_list) {
+        if (pass_info.GetUsesAsPointer(use)) {
+            VisitPointer(src_off_dw, use, pass_info, c);
+        }
+    }
+
+    c.Pop(RegSrc);
+}
+
+static void GenerateSrtProgram(Info& info, PassInfo& pass_info) {
+    if (pass_info.srt_roots.empty()) {
+        return;
+    }
+    A64 c;
+    pass_info.dst_off_dw = NUM_USER_DATA_REGS;
+    ASSERT(pass_info.dst_off_dw == info.srt_info.flattened_bufsize_dw);
+
+    for (const auto& [sgpr_base, root] : pass_info.srt_roots) {
+        VisitPointer(IR::Value(static_cast<u32>(sgpr_base)), root, pass_info, c);
+    }
+    c.Ret();
+
+    {
+        std::scoped_lock lock{g_srt_codegen_mutex};
+        RegisterSrtWalkerFaultHandler();
+        info.srt_info.walker_func = reinterpret_cast<PFN_SrtWalker>(
+            const_cast<u8*>(g_srt_code.Append(c.Words().data(), c.SizeBytes())));
+    }
+    info.srt_info.walker_func_size = c.SizeBytes();
+
+    if (EmulatorSettings.IsDumpShaders()) {
+        DumpSrtProgram(info, reinterpret_cast<const u8*>(info.srt_info.walker_func),
+                       info.srt_info.walker_func_size);
+    }
+
+    info.srt_info.flattened_bufsize_dw = pass_info.dst_off_dw;
+}
+#endif // ARCH_X86_64 / ARCH_ARM64
 
 static bool IsReadConstSource(const IR::Value base) {
     auto* inst = base.TryInst();

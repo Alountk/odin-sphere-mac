@@ -992,9 +992,28 @@ struct Lifter {
                 if (fn.blocks.count(t)) targets.insert(t);
         if (fn.has_indirect_jump)  // a computed jump may land on any block
             for (const auto& [a, b] : fn.blocks) targets.insert(a);
-        for (const auto& [a, b] : fn.blocks) {
+        // Blocks are emitted in address order, so a block whose fall-through successor is not the next block emitted
+        // needs an explicit jump: decoding past a noreturn call can run into data (a jump table) whose garbage blocks start
+        // in the middle of real instructions and so sit between a real block and its successor.
+        const auto falls_through = [](const Block& b) {
+            if (b.insns.empty()) return false;
+            const Flow f = b.insns.back().flow;
+            return f == Flow::Normal || f == Flow::Call || f == Flow::CondJump;
+        };
+        const auto fallthrough_target = [&](std::map<uint64_t, Block>::const_iterator it) -> uint64_t {
+            if (!falls_through(it->second)) return 0;
+            const uint64_t succ = it->second.insns.back().addr + it->second.insns.back().len;
+            const auto next = std::next(it);
+            if (next != fn.blocks.end() && next->first == succ) return 0;  // the next block emitted is the successor
+            return fn.blocks.count(succ) ? succ : 0;
+        };
+        for (auto it = fn.blocks.begin(); it != fn.blocks.end(); ++it)
+            if (const uint64_t succ = fallthrough_target(it)) targets.insert(succ);
+        for (auto it = fn.blocks.begin(); it != fn.blocks.end(); ++it) {
+            const auto& [a, b] = *it;
             if (targets.count(a)) body += label(a) + ":;\n";
             for (const Insn& in : b.insns) patched_insn(in);
+            if (const uint64_t succ = fallthrough_target(it)) body += "  goto " + label(succ) + ";\n";
         }
         if (fn.fell_off_end) body += "  __builtin_trap();  // control reaches the end of the function: a noreturn call\n";
 

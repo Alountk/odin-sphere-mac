@@ -584,7 +584,12 @@ static unsigned install_cheats(const char *settings_file, int known_build, const
 static void fault(int sig, siginfo_t *info, void *context) {
     /* GPU page tracking (write-protected guest pages) is resolved first, except during a speculative
      * read (see vectored_fault). */
+    #ifdef __APPLE__
+    /* Darwin reports a protection fault on a mapped page as SIGBUS. */
+    if (gpu_enabled && (sig == SIGSEGV || sig == SIGBUS) && !runtime_fault_recover && oslgpu_handle_fault(context, info->si_addr)) return;
+#else
     if (gpu_enabled && sig == SIGSEGV && !runtime_fault_recover && oslgpu_handle_fault(context, info->si_addr)) return;
+#endif
     /* A speculative guest memory read (runtime_memory.c) failed: resume its recovery point. */
     if ((sig == SIGSEGV || sig == SIGBUS) && runtime_fault_recover) {
         sigjmp_buf *recover = runtime_fault_recover;

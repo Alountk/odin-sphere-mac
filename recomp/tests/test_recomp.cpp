@@ -309,6 +309,21 @@ static void test_direction_flag() {
     CHECK(lifted({0xf3, 0x48, 0xa5}).find("c->df ? -8ll : 8ll") != std::string::npos);  // rep movsq
 }
 
+static void test_overlapping_decode_fallthrough() {
+    // 0x1000 mov eax,1 ; 0x1005 test edi,edi ; 0x1007 jnz 0x100b ; 0x1009 ret ; 0x100b jmp 0x1001.
+    // The jump lands inside the mov (data after a noreturn call decodes like this). The blocks decoded from 0x1001 are
+    // copies that sit between the real block and its fall-through successor 0x1009 in address order, so the real
+    // block must jump to 0x1009 explicitly instead of running into them.
+    const uint8_t code[] = {0xb8, 0x01, 0x00, 0x00, 0x00, 0x85, 0xff, 0x75, 0x02, 0xc3, 0x90, 0xeb, 0xf4};
+    const std::set<uint64_t> fns{0x1000};
+    const Function fn = discover_function(code, sizeof code, 0x1000, 0x1000, sizeof code);
+    CHECK(fn.blocks.count(0x1000) && fn.blocks.count(0x1001) && fn.blocks.count(0x1009));
+    const std::string c = lift_function(fn, fns, "eboot", false).code;
+    const size_t first = c.find("goto L_1009;"), garbage = c.find("L_1001:;");
+    CHECK(first != std::string::npos && garbage != std::string::npos && first < garbage);  // before the overlapping block
+    CHECK(c.find("L_1009:;") != std::string::npos);
+}
+
 static void test_site_hooks() {
     // 0x1000 cmp edi,0 ; 0x1003 jne 0x100b ; 0x1005 mov eax,10 ; 0x100a ret ; 0x100b mov eax,20 ; 0x1010 ret
     const uint8_t code[] = {0x83, 0xff, 0x00, 0x75, 0x06, 0xb8, 0x0a, 0x00, 0x00, 0x00, 0xc3, 0xb8, 0x14, 0x00, 0x00, 0x00, 0xc3};
@@ -445,6 +460,7 @@ int main() {
     test_indirect_call_operand_order();
     test_tls_segment_operands();
     test_direction_flag();
+    test_overlapping_decode_fallthrough();
     test_eh_frame();
     if (g_fail) return 1;
     std::puts("recomp: all tests passed");
