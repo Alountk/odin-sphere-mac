@@ -116,3 +116,8 @@ Delivery order after D6: T1 → T2 → T3 → T4 → **T10** → T5 → T6 → T
 - Regenerate all three modules after any lifter change; eboot needs `--entries <(python3 tools/boot-code-pointers.py boot.bin)`.
 - Open: the first crash (call to 0x6c6ac1, a mid-function address) has not recurred since; verify during longer play.
 
+### L23 (2026-11-24) — T5: chapter 1 playable
+- Opening a chest crashed: `vpmaxsd` was unsupported (`recomp: unsupported instruction executed at module-relative VA 0x3ea41c`). The lifter now handles packed min/max (`vpmin/vpmax` s/u b/w/d, `vpminmax<U,Signed,Max>` in `dcp_rt.h`); differential cases added to `test_lift_diff.cpp` (Rosetta oracle 9/9, native ctest 8/8). Commit b5bb175.
+- The user (human tester) played the whole first chapter without further crashes.
+- Remaining unsupported mnemonics in the generated code are data decoded as code (cli/sti/int1/sldt/verr/...), except `enter`/`leave`/`rcl`/`rcr`/`xlat`, to be watched.
+

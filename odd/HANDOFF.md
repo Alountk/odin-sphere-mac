@@ -3,7 +3,7 @@
 > One-screen resume document. Read this first, then the canonical spec
 > `odd/tasks/odin-sphere-mac.md` (S/D/T + Log L1–L16) through `## Log`.
 > Engram mirror (this harness only): project `rea`, observation id `1603`.
-> Last updated: 2026-11-24 (T5 in progress, L20).
+> Last updated: 2026-11-24 (T5 in progress, L23).
 
 ## Goal
 
@@ -31,7 +31,7 @@ original x86-64 eboot + shadPS4-derived Vulkan renderer), following the opencrow
 ## Current state (2026-11-24)
 
 - Repo: `https://github.com/Alountk/odin-sphere-mac` (private), workspace
-  `/Volumes/Mac_Nvme/Dev/rea/projects/odin-sphere-mac`, branch `feat/t3-macos-arm64`, HEAD `69e4cee`.
+  `/Volumes/Mac_Nvme/Dev/rea/projects/odin-sphere-mac`, branch `feat/t3-macos-arm64`, HEAD: see `git log` (latest T5 commits: a0675ca, b5bb175).
 - Commit chain since `origin/main`: `d8c8cd2` → `dab9786` → `8e4d402` → `6fda7a4` → `d32799b`
   → `498b094` (vendor slice, accepted unreviewed per L13) → `d48616a` → `910c6df` → `4f2859f`
   → `d0be640` → `8aa6dcb` → `6891a50` → `69e4cee` (HEAD, spec L16).
@@ -78,12 +78,12 @@ cmake -S recomp -B build/recomp && cmake --build build/recomp -j && ctest --test
 
 `build/recomp-x86_64` configured with `-DCMAKE_OSX_ARCHITECTURES=x86_64`; ctest 9/9 under Rosetta.
 
-## T5 first boot — where we are (L18–L21)
+## T5 first boot — where we are (L18–L23)
 
-State: **the game renders on macOS arm64** (title/save screen visible, ~60 FPS, KosmicKrisp). Fixed since L20: native arm64
+State: **the game is playable on macOS arm64**: New Game, intro and the whole first chapter were played by hand (L22/L23), ~60 FPS, KosmicKrisp. Fixed since L20: native arm64
 SRT walker (`srt_walker_a64.h`; these shaders do not even generate walkers), foreign calls pass int args 7..10, lifter
 fall-through fix for overlapping decodes, 16 KiB host pages for GPU page tracking (`runtime_memory.c`,
-`page_manager.cpp`), driver memory budget floor (`vk_instance.cpp`). Open: verify New Game / gameplay by hand, fiber
+`page_manager.cpp`), driver memory budget floor (`vk_instance.cpp`). Open: verify later chapters, performance profile, fiber
 switch stub, host-service callbacks into guest code, remaining unsupported insns, perf, T8 packaging (bundle
 KosmicKrisp), regenerate recompiled artifacts after any lifter change.
 
