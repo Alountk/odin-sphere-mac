@@ -1,4 +1,4 @@
-// dcp_recompile <module> <out_dir> [--name N] [--shards N] [--comments] [--hooks FILE] [--patches FILE] [--allow-repo]
+// dcp_recompile <module> <out_dir> [--name N] [--shards N] [--comments] [--hooks FILE] [--patches FILE] [--entries FILE] [--allow-repo]
 // Turns a decrypted PS4 module (eboot.bin, a .prx) into C++ sources that run natively. The output is derived from your own
 // game files: keep it out of any repository and do not share it.
 #include <cstdio>
@@ -22,7 +22,7 @@ static std::string default_name(const std::string& path) {
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::fprintf(stderr, "usage: dcp_recompile <module> <out_dir> [--name N] [--shards N] [--comments] [--hooks FILE] [--patches FILE] [--allow-repo]\n");
+        std::fprintf(stderr, "usage: dcp_recompile <module> <out_dir> [--name N] [--shards N] [--comments] [--hooks FILE] [--patches FILE] [--entries FILE] [--allow-repo]\n");
         return 2;
     }
     const std::string path = argv[1];
@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
     o.module = default_name(path);
     bool allow_repo = false;
     std::string patches_file;  // switchable byte patches (see BytePatch)
+    std::string entries_file;  // image offsets of code pointers (hex, one per line) taken from the module's relocations
     std::string hooks_file;  // image offsets of functions the host observes or overrides (see EntryHook)
     for (int i = 3; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--name") && i + 1 < argc) o.module = argv[++i];
@@ -38,6 +39,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--comments")) o.comments = true;
         else if (!std::strcmp(argv[i], "--hooks") && i + 1 < argc) hooks_file = argv[++i];
         else if (!std::strcmp(argv[i], "--patches") && i + 1 < argc) patches_file = argv[++i];
+        else if (!std::strcmp(argv[i], "--entries") && i + 1 < argc) entries_file = argv[++i];
         else if (!std::strcmp(argv[i], "--allow-repo")) allow_repo = true;
         else return std::fprintf(stderr, "dcp_recompile: unknown option %s\n", argv[i]), 2;
     }
@@ -61,7 +63,13 @@ int main(int argc, char** argv) {
             o.patches = parse_patches(text);
             o.sites = parse_sites(text);
         }
-        const LoadedModule m = load_module(path);
+        LoadedModule m = load_module(path);
+        if (!entries_file.empty()) {
+            std::ifstream f(entries_file);
+            if (!f) return std::fprintf(stderr, "dcp_recompile: cannot read %s\n", entries_file.c_str()), 1;
+            for (std::string line; std::getline(f, line);)
+                if (!line.empty()) m.extra_entries.push_back(std::stoull(line, nullptr, 16));
+        }
         const EmitStats st = emit_module(m, o);
         std::printf("%s: %zu functions, %zu instructions -> %zu files, %.1f MB in %s\n", o.module.c_str(), st.functions, st.insns, st.files,
                     double(st.bytes) / 1e6, o.out_dir.c_str());

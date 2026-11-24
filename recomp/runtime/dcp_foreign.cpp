@@ -16,6 +16,14 @@ void generic_foreign(Ctx* c, u64 target) {
     if (g_img_size && target >= g_img_base && target < g_img_base + g_img_size && !find_function(target)) {
         std::fprintf(stderr, "recomp: call into the image at offset 0x%llx, which is not a recompiled function entry\n",
                      (unsigned long long)(target - g_img_base));
+        std::fprintf(stderr, "recomp: rdi=0x%llx rsi=0x%llx rax=0x%llx; guest return addresses (image offsets):",
+                     (unsigned long long)c->r[RDI], (unsigned long long)c->r[RSI], (unsigned long long)c->r[RAX]);
+        for (int i = 0; i < 16; ++i) {
+            u64 v;
+            std::memcpy(&v, reinterpret_cast<const void*>(c->r[RSP] + 8 * i), sizeof v);
+            if (v >= g_img_base && v < g_img_base + g_img_size) std::fprintf(stderr, " 0x%llx", (unsigned long long)(v - g_img_base));
+        }
+        std::fprintf(stderr, "\n");
         std::fflush(nullptr);
         std::abort();
     }

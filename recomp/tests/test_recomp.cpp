@@ -190,6 +190,23 @@ static void test_computed_jump_into_function() {
     CHECK(g.blocks.count(0x100a) == 1);
 }
 
+static void test_jump_table_bounds_checked_in_earlier_block() {
+    // 0x1000 cmp edi,0x19 ; jbe 0x1006 ; ret ; 0x1006 lea rcx,[table] ; movsxd rdx,[rcx+rdi*4] ; add rdx,rcx ; jmp rdx
+    // The compiler tested the index in an earlier block and jumped to the dispatch when in range, so the run that ends in
+    // the jmp has no bounds check: the table is read up to its first entry that leaves the function.
+    const uint8_t code[] = {0x83, 0xff, 0x19, 0x76, 0x01, 0xc3,                          // cmp / jbe / ret
+                            0x48, 0x8d, 0x0d, 0x15, 0x00, 0x00, 0x00,                    // lea rcx,[rip+0x15] -> 0x1022
+                            0x48, 0x63, 0x14, 0xb9, 0x48, 0x01, 0xca, 0xff, 0xe2,        // movsxd / add / jmp rdx
+                            0xb8, 0x01, 0x00, 0x00, 0x00, 0xc3,                          // 0x1016 mov eax,1 ; ret
+                            0xb8, 0x02, 0x00, 0x00, 0x00, 0xc3,                          // 0x101c mov eax,2 ; ret
+                            0xf4, 0xff, 0xff, 0xff, 0xfa, 0xff, 0xff, 0xff, 0x00, 0x00, 0x10, 0x00};  // table: -12, -6, far
+    const Function fn = discover_function(code, sizeof code, 0x1000, 0x1000, sizeof code);
+    CHECK(fn.jump_tables.size() == 1);
+    CHECK(fn.jump_tables.count(0x1014) && fn.jump_tables.at(0x1014).targets == std::vector<uint64_t>({0x1016, 0x101c}));
+    CHECK(fn.blocks.count(0x1016) && fn.blocks.count(0x101c));
+    CHECK(!fn.has_indirect_jump);
+}
+
 static void test_declarations() {
     // Generated functions call each other in any order, so the output starts with one declaration per function.
     const std::string d = lift_declarations({0x1000, 0x20f0});
@@ -263,8 +280,30 @@ static void test_indirect_call_operand_order() {
     const std::set<uint64_t> fns{0x1000};
     const Function fn = discover_function(code, sizeof code, 0x1000, 0x1000, sizeof code);
     const std::string c = lift_function(fn, fns, "eboot", false).code;
-    const size_t read = c.find("ld<u64>"), push = c.find("r[RSP] -= 8");
+    const size_t read = c.find("ldp<u64>"), push = c.find("r[RSP] -= 8");
     CHECK(read != std::string::npos && push != std::string::npos && read < push);
+}
+
+static void test_memory_ordering_accessors() {
+    // Frame accesses ([rsp+d], [rbp+d]) are thread-private and stay plain; every other memory access is ordered (the
+    // runtime turns ld/st into acquire/release on arm64, where x86's total store order is not free).
+    const std::set<uint64_t> fns{0x1000};
+    auto lifted = [&](std::initializer_list<uint8_t> bytes) {
+        std::vector<uint8_t> code(bytes);
+        code.push_back(0xc3);
+        const Function fn = discover_function(code.data(), code.size(), 0x1000, 0x1000, code.size());
+        return lift_function(fn, fns, "eboot", false).code;
+    };
+    const std::string heap_load = lifted({0x48, 0x8b, 0x07});         // mov rax, [rdi]
+    CHECK(heap_load.find("ld<u64>") != std::string::npos && heap_load.find("ldp<u64>") == std::string::npos);
+    const std::string heap_store = lifted({0x48, 0x89, 0x07});        // mov [rdi], rax
+    CHECK(heap_store.find("st<u64>") != std::string::npos && heap_store.find("stp<u64>") == std::string::npos);
+    const std::string frame_load = lifted({0x48, 0x8b, 0x45, 0xf8});  // mov rax, [rbp-8]
+    CHECK(frame_load.find("ldp<u64>") != std::string::npos);
+    const std::string frame_store = lifted({0x48, 0x89, 0x44, 0x24, 0x08});  // mov [rsp+8], rax
+    CHECK(frame_store.find("stp<u64>") != std::string::npos);
+    const std::string indexed = lifted({0x48, 0x8b, 0x44, 0xdd, 0x00});      // mov rax, [rbp+rbx*8]: an array, not the frame
+    CHECK(indexed.find("ld<u64>") != std::string::npos);
 }
 
 static void test_tls_segment_operands() {
@@ -453,12 +492,14 @@ int main() {
     test_jump_table();
     test_hoisted_table_base();
     test_computed_jump_into_function();
+    test_jump_table_bounds_checked_in_earlier_block();
     test_declarations();
     test_entry_hooks();
     test_byte_patches();
     test_site_hooks();
     test_indirect_call_operand_order();
     test_tls_segment_operands();
+    test_memory_ordering_accessors();
     test_direction_flag();
     test_overlapping_decode_fallthrough();
     test_eh_frame();

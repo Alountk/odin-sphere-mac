@@ -63,6 +63,14 @@ std::vector<FdeRange> complete_functions(const LoadedModule& m) {
     };
     std::set<uint64_t> starts;
     for (const auto& [a, sz] : fde) starts.insert(a);
+    // The span of the declared code: pointers outside it are data, not functions.
+    const uint64_t code_lo = fde.empty() ? 0 : fde.begin()->first;
+    const uint64_t code_hi = fde.empty() ? 0 : fde.rbegin()->first + fde.rbegin()->second;
+    auto pointer_candidate = [&](uint64_t a) {  // an aligned address in a gap of the declared code
+        return a % 16 == 0 && a >= code_lo && a < code_hi && a < m.image.size() && !fde.count(a) && !inside_fde(a);
+    };
+    for (uint64_t a : m.extra_entries)
+        if (pointer_candidate(a)) starts.insert(a);
     std::vector<uint64_t> seeds{m.entry};
     if (m.init) seeds.push_back(m.init);
     for (uint64_t a : seeds)
@@ -97,6 +105,12 @@ std::vector<FdeRange> complete_functions(const LoadedModule& m) {
                 if (t < m.image.size() && !starts.count(t) && !inside_fde(t)) starts.insert(t), changed = true;
             };
             for (uint64_t t : fn.calls) consider(t);
+            // The address of an unwind-less function taken with `lea reg, [rip+X]` (callbacks, vtables built at run time).
+            for (const auto& [ba, blk] : fn.blocks)
+                for (const Insn& in : blk.insns)
+                    if (in.mnemonic == "lea" && in.nops == 2 && in.ops[1].kind == OpKind::Mem && in.ops[1].base == kRip &&
+                        pointer_candidate(in.ops[1].rip_target) && !starts.count(in.ops[1].rip_target))
+                        starts.insert(in.ops[1].rip_target), changed = true;
             // A direct jmp into the middle of a declared function is a shared tail: its target is an entry of its own (unlike a
             // call target there, which could be a misdecoded one).
             for (uint64_t t : fn.tail_jumps)

@@ -99,12 +99,51 @@ template <class T> inline void wr(u64& r, T v) {
 inline u8 rdh(u64 r) { return u8(r >> 8); }  // ah ch dh bh
 inline void wrh(u64& r, u8 v) { r = (r & ~u64(0xff00)) | (u64(v) << 8); }
 
-template <class T> inline T ld(u64 a) {
+// Plain accesses: thread-private memory (the stack frame) and unaligned ones.
+template <class T> inline T ldp(u64 a) {
     T v;
     std::memcpy(&v, reinterpret_cast<const void*>(a), sizeof v);
     return v;
 }
-template <class T> inline void st(u64 a, T v) { std::memcpy(reinterpret_cast<void*>(a), &v, sizeof v); }
+template <class T> inline void stp(u64 a, T v) { std::memcpy(reinterpret_cast<void*>(a), &v, sizeof v); }
+
+// x86-64 guests rely on total store order: a reader that sees a pointer published by another thread sees what was stored
+// before it. On arm64 that needs acquire loads and release stores; they are only available on aligned addresses (x86
+// code also makes unaligned accesses, which stay plain).
+template <int Bytes> struct OrderedInt;
+template <> struct OrderedInt<1> { using type = u8; };
+template <> struct OrderedInt<2> { using type = u16; };
+template <> struct OrderedInt<4> { using type = u32; };
+template <> struct OrderedInt<8> { using type = u64; };
+
+template <class T> inline T ld(u64 a) {
+#if defined(__aarch64__)
+    if constexpr (sizeof(T) == 1 || sizeof(T) == 2 || sizeof(T) == 4 || sizeof(T) == 8) {
+        if ((a & (sizeof(T) - 1)) == 0) {
+            using U = typename OrderedInt<sizeof(T)>::type;
+            const U u = __atomic_load_n(reinterpret_cast<const U*>(a), __ATOMIC_ACQUIRE);
+            T v;
+            std::memcpy(&v, &u, sizeof v);
+            return v;
+        }
+    }
+#endif
+    return ldp<T>(a);
+}
+template <class T> inline void st(u64 a, T v) {
+#if defined(__aarch64__)
+    if constexpr (sizeof(T) == 1 || sizeof(T) == 2 || sizeof(T) == 4 || sizeof(T) == 8) {
+        if ((a & (sizeof(T) - 1)) == 0) {
+            using U = typename OrderedInt<sizeof(T)>::type;
+            U u;
+            std::memcpy(&u, &v, sizeof u);
+            __atomic_store_n(reinterpret_cast<U*>(a), u, __ATOMIC_RELEASE);
+            return;
+        }
+    }
+#endif
+    stp<T>(a, v);
+}
 
 // ---- flags ------------------------------------------------------------------------------------------------------
 

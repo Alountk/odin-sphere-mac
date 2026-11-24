@@ -101,7 +101,7 @@ struct Lifter {
             v = o.high8 ? fmt("rdh(r[%d])", o.reg)
                         : own == 64 ? fmt("r[%d]", o.reg) : fmt("rd<%s>(r[%d])", ut(own), o.reg);
             break;
-        case OpKind::Mem: v = fmt("ld<%s>(%s)", ut(own), addr(o).c_str()); break;
+        case OpKind::Mem: v = fmt("%s<%s>(%s)", frame_access(o) ? "ldp" : "ld", ut(own), addr(o).c_str()); break;
         case OpKind::Imm: {
             // Immediates are sign-extended to 64 bits by the decoder; truncate to the width the instruction uses.
             return fmt("(%s)0x%llxull", ut(bits), (unsigned long long)o.imm);
@@ -120,7 +120,7 @@ struct Lifter {
             if (o.high8) return fmt("wrh(r[%d], (u8)(%s));", o.reg, v.c_str());
             return fmt("wr<%s>(r[%d], (%s)(%s));", ut(n), o.reg, ut(n), v.c_str());
         }
-        return fmt("st<%s>(%s, (%s)(%s));", ut(n), addr(o).c_str(), ut(n), v.c_str());
+        return fmt("%s<%s>(%s, (%s)(%s));", frame_access(o) ? "stp" : "st", ut(n), addr(o).c_str(), ut(n), v.c_str());
     }
 
     // mov to / from a segment register. User code never changes them: a read gives the PS4 (FreeBSD amd64) user selector and a write
@@ -151,6 +151,8 @@ struct Lifter {
         return false;
     }
 
+    // [rsp + d] / [rbp + d] without an index is the function's own frame: thread-private, no ordering needed.
+    static bool frame_access(const Operand& o) { return o.kind == OpKind::Mem && o.index == kNoReg && !o.tls && (o.base == 4 || o.base == 5); }
     std::string label(uint64_t a) const { return fmt("L_%llx", (unsigned long long)a); }
 
     // ---- control flow ------------------------------------------------------------------------------------------
@@ -159,7 +161,7 @@ struct Lifter {
         const uint64_t next = in.addr + in.len;
         const bool indirect = !in.direct;
         if (indirect) emit(fmt("{ u64 t_ = %s;", read(in.ops[0], 64).c_str()));  // the operand is read before the push: call [rsp+8]
-        emit(fmt("r[RSP] -= 8; st<u64>(r[RSP], %s + 0x%llxull);", img.c_str(), (unsigned long long)next));
+        emit(fmt("r[RSP] -= 8; stp<u64>(r[RSP], %s + 0x%llxull);", img.c_str(), (unsigned long long)next));
         emit("DCP_SAVE();");
         if (in.direct && functions.count(in.target)) emit(fname(in.target) + "(c);");
         else if (in.direct) emit(fmt("call_ind(c, %s + 0x%llxull);", img.c_str(), (unsigned long long)in.target));
@@ -825,17 +827,17 @@ struct Lifter {
             return emit(write(d, fmt("bswap<%s>(%s)", t, read(s, N).c_str())));
         }
         if (mn == "push") {
-            emit(fmt("{ u64 v = %s; r[RSP] -= 8; st<u64>(r[RSP], v); }", read(d, 64, true).c_str()));
+            emit(fmt("{ u64 v = %s; r[RSP] -= 8; stp<u64>(r[RSP], v); }", read(d, 64, true).c_str()));
             return;
         }
         if (mn == "pop") {
-            emit("{ u64 v = ld<u64>(r[RSP]); r[RSP] += 8; " + write(d, "v") + " }");
+            emit("{ u64 v = ldp<u64>(r[RSP]); r[RSP] += 8; " + write(d, "v") + " }");
             return;
         }
         if (string_insn(in)) return;
         if (mn == "stmxcsr") return emit(fmt("st<u32>(%s, 0x1f80);  // the default: all exceptions masked, round to nearest", addr(in.ops[0]).c_str()));
-        if (mn == "pushfq") return emit("{ r[RSP] -= 8; st<u64>(r[RSP], pack_flags(fl) | 0x202); }");
-        if (mn == "popfq") return emit("{ u64 v = ld<u64>(r[RSP]); r[RSP] += 8; fl = unpack_flags(v); }");
+        if (mn == "pushfq") return emit("{ r[RSP] -= 8; stp<u64>(r[RSP], pack_flags(fl) | 0x202); }");
+        if (mn == "popfq") return emit("{ u64 v = ldp<u64>(r[RSP]); r[RSP] += 8; fl = unpack_flags(v); }");
         if (mn == "movnti") return emit(fmt("st<%s>(%s, %s);", ut(in.ops[1].bits), addr(in.ops[0]).c_str(), read(in.ops[1]).c_str()));
         if ((mn == "shld" || mn == "shrd") && in.nops == 3)
             return emit(write(in.ops[0], fmt("%s<%s>(%s, %s, %s, fl)", mn.c_str(), ut(in.ops[0].bits), read(in.ops[0]).c_str(),

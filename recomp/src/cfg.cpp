@@ -12,8 +12,11 @@ namespace {
 // straight-line path that led here, in order. Returns false when any part of the pattern is missing or the table does
 // not stay inside the function: the jump then stays an ordinary indirect jump.
 // `table_of_reg`, when given, supplies the table address of a register that the run itself never loads (hoisted base).
+// [lo, hi), when given, is the function's range: without a bounds check on the path (the compiler tested the index in an
+// earlier block and jumped here when it was in range), the table is read up to its first entry that leaves the function.
 bool recover_jump_table(const std::vector<Insn>& run, const uint8_t* code, size_t code_size, uint64_t code_base,
-                        JumpTable& out, const std::function<bool(int, uint64_t&)>* table_of_reg = nullptr) {
+                        JumpTable& out, const std::function<bool(int, uint64_t&)>* table_of_reg = nullptr, uint64_t lo = 0,
+                        uint64_t hi = 0) {
     auto gpr = [](const Operand& o) { return o.kind == OpKind::Reg && o.reg != kNoReg; };
     const Insn& j = run.back();
     if (!j.nops || !gpr(j.ops[0])) return false;
@@ -85,7 +88,19 @@ bool recover_jump_table(const std::vector<Insn>& run, const uint8_t* code, size_
         }
         break;
     }
-    if (cmp_at < 0) return false;
+    if (cmp_at < 0) {
+        if (hi <= lo || !have_lea || table < code_base || table + 8 > code_base + code_size) return false;
+        out = JumpTable{};
+        out.table = table;
+        for (uint64_t k = 0; k < 4096 && table + 4 * (k + 1) <= code_base + code_size; ++k) {
+            int32_t rel;
+            std::memcpy(&rel, code + (table - code_base) + 4 * k, 4);
+            const uint64_t t = table + uint64_t(int64_t(rel));
+            if (t < lo || t >= hi) break;
+            out.targets.push_back(t);
+        }
+        return out.targets.size() >= 2;
+    }
     // The index register used by movsxd must hold the value the bounds check tested: either it is that register, or a
     // register-to-register mov copied it (before or after the cmp), and neither was changed afterwards.
     {
@@ -178,7 +193,7 @@ Function discover_function(const uint8_t* code, size_t code_size, uint64_t code_
             } else if (in.flow == Flow::Jump) {
                 JumpTable jt;
                 if (in.direct) push_target(in.target);
-                else if (recover_jump_table(run, code, code_size, code_base, jt)) {
+                else if (recover_jump_table(run, code, code_size, code_base, jt, nullptr, start, end)) {
                     for (uint64_t t : jt.targets) push_target(t);
                     fn.jump_tables.emplace(in.addr, std::move(jt));
                 } else pending.push_back({in.addr, run});
@@ -213,7 +228,7 @@ Function discover_function(const uint8_t* code, size_t code_size, uint64_t code_
         std::vector<Pending> still;
         for (Pending& p : pending) {
             JumpTable jt;
-            if (recover_jump_table(p.run, code, code_size, code_base, jt, &hoisted_base)) {
+            if (recover_jump_table(p.run, code, code_size, code_base, jt, &hoisted_base, start, end)) {
                 for (uint64_t t : jt.targets) push_target(t);
                 fn.jump_tables.emplace(p.addr, std::move(jt));
                 progress = true;

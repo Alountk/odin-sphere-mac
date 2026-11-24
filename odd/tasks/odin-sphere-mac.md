@@ -101,3 +101,18 @@ Delivery order after D6: T1 → T2 → T3 → T4 → **T10** → T5 → T6 → T
 - Upstream (saulob) issues/PRs checked: no macOS black-screen reports; PR #21 (non-sparse drivers) may matter later.
 - Diagnostics that helped: `OSL_FRAME_STATS`, `OSL_CAPTURE_TRIGGER`, `OSL_PAD_FILE` scripted input, `sample <pid>`.
 
+### L22 (2026-11-24) — T5: crash on New Game fixed, intro plays
+- User: "se ha cerrado inesperadamente" after New Game. Reproduced with scripted `cross` presses (`OSL_PAD_FILE`): abort
+  "call into the image at offset 0x40a110, which is not a recompiled function entry" (now also prints rdi/rsi/rax and the
+  guest return addresses).
+- Cause: a `switch` whose bounds check sits in an earlier block (`cmp; jbe dispatch`), so the jump-table recognizer found no
+  `cmp` on the dispatch run, left an unresolved computed jump, and entry 0 targeted a shared `ret` in the middle of a block.
+  Fix: without a bounds check, the table is read until its first entry that leaves the function
+  (`test_jump_table_bounds_checked_in_earlier_block`, RED without the fix).
+- Also added (not the cause of this crash, but sound): x86 TSO ordering for guest memory on arm64 (`ld`/`st` are
+  acquire/release when aligned; frame accesses `[rsp+d]`/`[rbp+d]` stay plain: `ldp`/`stp`; `test_memory_ordering_accessors`),
+  and discovery of unwind-less functions reached through pointers (`--entries` from relocations via
+  `tools/boot-code-pointers.py`, plus `lea rip` targets in code gaps, 16-byte aligned only).
+- Regenerate all three modules after any lifter change; eboot needs `--entries <(python3 tools/boot-code-pointers.py boot.bin)`.
+- Open: the first crash (call to 0x6c6ac1, a mid-function address) has not recurred since; verify during longer play.
+
