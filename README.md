@@ -1,28 +1,92 @@
-# odin-sphere-mac
+<h1 align="center">Odin Sphere Leifthrasir — macOS</h1>
 
-**Odin Sphere Leifthrasir (PS4) running natively on macOS** — an Apple Silicon port of
-[saulob/odin-sphere-leifthrasir-pc](https://github.com/saulob/odin-sphere-leifthrasir-pc).
+<p align="center"><i>Vanillaware's PS4 action RPG, running natively on Apple Silicon</i></p>
 
-> **Status: foundation (Phase 0).** Repository, research and roadmap are in place; no ported code yet.
-> Follow the roadmap below — we go step by step.
+<p align="center">
+  <img src="docs/img/launcher.jpg" alt="The launcher, on its Play page" width="100%">
+</p>
 
-## What this is
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%2026%2B%20%7C%20Apple%20Silicon-3a5a8a">
+  <img alt="Requires your own copy" src="https://img.shields.io/badge/requires-your%20own%20PS4%20package-8a3a4a">
+  <img alt="License" src="https://img.shields.io/badge/license-GPL--2.0--or--later-3a8a5a">
+</p>
 
-A native macOS port in the same style as the OpenCrown → opencrown-mac effort: the game's own
-x86-64 PS4 code runs directly on your Mac's CPU through a loader and a replacement layer for the
-PS4 system libraries (HLE). It is **not an emulator**.
+<p align="center">
+  <b><a href="#getting-started">Getting started</a></b> ·
+  <a href="#your-package">Your package</a> ·
+  <a href="#the-launcher">Launcher</a> ·
+  <a href="#saves-and-settings">Saves</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#status">Status</a> ·
+  <a href="#building-from-source">Building</a> ·
+  <a href="#faq">FAQ</a>
+</p>
 
-- **Base:** fork of saulob's PC port (Windows native, Linux experimental), which already runs the
-  original eboot with a shadPS4-derived Vulkan renderer.
-- **Target:** macOS on Apple Silicon — **native arm64 first**, built by statically recompiling the
-  eboot (the opencrown-mac approach): Rosetta 2's full support ends with macOS 27, and macOS 28
-  ends general-purpose translation, so an x86-64 build is kept only as an optional
-  differential-test reference while Rosetta lasts.
-- **Graphics path:** to be decided by a spike — MoltenVK (Vulkan 1.3 on Metal) vs a Metal backend
-  (Phase 3 ADR).
+> [!NOTE]
+> **macOS port.** This repository is a fork of [saulob/odin-sphere-leifthrasir-pc](https://github.com/saulob/odin-sphere-leifthrasir-pc), the PC port by saulob. It adds a **native arm64 build for Apple Silicon**, the Vulkan-on-Metal graphics path and the macOS packaging. Most of the features below are saulob's. See **[docs/MACOS.md](docs/MACOS.md)** for the macOS notes.
 
-**No game files are included, and none will ever be.** You need your own legally obtained
-Odin Sphere Leifthrasir PS4 package (decrypted dump). Supported upstream builds:
+---
+
+**Odin Sphere Leifthrasir** is Vanillaware's 2016 remake of the PlayStation 2 classic. This project lets you play the **PS4 version** on a Mac with Apple Silicon, from your own copy of the game. It is a native port, not an emulator: the game's own code is translated ahead of time to arm64 and runs directly on your CPU, while the port provides the PS4 system libraries, the renderer, input, saves and the launcher.
+
+This is a hobby project, made with AI assistance ([details below](#made-with-ai-assistance-)). It isn't affiliated with or endorsed by Vanillaware, Atlus, Sega or Sony.
+
+> [!IMPORTANT]
+> **No game files are included, and none will ever be.** You need your own legally obtained Odin Sphere Leifthrasir PS4 package. See [Your package](#your-package).
+
+## Support the people who made it
+
+Odin Sphere Leifthrasir is the work of a small studio. If you enjoy it here, please make sure they get paid for it: buy the game, and look at what [Vanillaware](https://www.vanillaware.co.jp/) is making next.
+
+## Made with AI assistance 🤖
+
+> [!IMPORTANT]
+> **The macOS port was built with help from AI.** Much of the code and the reverse-engineering behind it (the static recompiler adaptations, the macOS runtime and graphics work, the packaging) was written by **Claude**, Anthropic's AI model, under the direction of the project's owner, who set the goals, decided what went in, and tested every build by playing it. The full source is public. The PC port it is based on is saulob's work.
+
+## Features
+
+- 🍎 **Native on Apple Silicon.** The game's x86-64 code is recompiled to arm64 before it runs. No Rosetta 2, no Wine, no emulator.
+- 🎨 **Vulkan on Metal.** The renderer (derived from [shadPS4](https://github.com/shadps4-emu/shadPS4)) runs on **KosmicKrisp**, the Mesa Vulkan driver for Metal, which ships inside the app. Nothing to install.
+- 📦 **One app.** A signed `.app` in a disk image, with every library inside. It never writes to itself: game, saves and settings live in `~/Library/Application Support`.
+- 🪟 **TRG launcher** that installs the game from your own `.pkg`, with **Reinstall game…** to repair it.
+- 🖥️ **Display:** windowed and borderless fullscreen (**F11**), window size and monitor, aspect ratios (16:9 Original, 16:10, 21:9, 32:9, 4:3, 5:4), VSync and presentation (letterbox or stretch), FSR 1 upscaling and RCAS sharpening.
+- 🎞️ **Graphics:** render resolution from 480p to 4K, SMAA anti-aliasing, anisotropic filtering up to 16x, a frame-rate setting up to 240 FPS or unlimited.
+- 🎮 **Gameplay options:** skip intro, unlock the Bookshelf, native cheats (Max Gold/Phozon gain, No AP consumption, Infinite PP/POW/Health/Arrows, experience multiplier) with an in-game **F10** menu.
+- 🌍 **Languages:** the game's own, plus an original **Portuguese (Brazil)** translation with redrawn art.
+- 🏆 **Local PS4 trophies**, offline, on the launcher's Trophies page.
+- 🩺 **Diagnostics:** one log per run, a crash report section, and a Bug Report page that previews exactly what would be sent.
+
+> [!NOTE]
+> The options above come from the PC port. The macOS build has been verified for the launcher, installing from a `.pkg`, and playing (see [Status](#status)); the individual options and the gamepad layer have not all been tested on a Mac yet.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/game-attic.jpg" alt="The attic at the start of the game"></td>
+    <td width="50%"><img src="docs/img/launcher.jpg" alt="The launcher's Play page"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>The attic, running on an M2 Pro at 60 FPS</sub></td>
+    <td align="center"><sub>The launcher, before the game is installed</sub></td>
+  </tr>
+</table>
+
+<sub>The game screenshot is from a personal copy. The game art belongs to Vanillaware / Atlus / Sega.</sub>
+
+## Requirements
+
+| | |
+|---|---|
+| **Mac** | Apple Silicon (M1 or newer) |
+| **macOS** | 26 (Tahoe) or newer. The graphics driver is built on Metal 4. |
+| **Disk** | About 4 GB free for the installed game |
+| **Game** | Your own legally obtained Odin Sphere Leifthrasir PS4 package (`.pkg`) of a supported build |
+
+## Your package
+
+The launcher installs the game from a **decrypted PS4 `.pkg`** that you own. It reads the package, checks it, and unpacks it into the game folder. The `.pkg` itself is only read, and you can delete it afterwards.
 
 | Region | Title ID | Versions |
 |---|---|---|
@@ -31,86 +95,115 @@ Odin Sphere Leifthrasir PS4 package (decrypted dump). Supported upstream builds:
 | Europe | `CUSA05262` | 1.00, 1.01 |
 | Hong Kong / Asia | `CUSA03873` | 1.00 |
 
-Odin Sphere Leifthrasir and its assets belong to Vanillaware / Atlus / Sega. This project is a
-fan-made, independent reverse-engineering effort, not affiliated with or endorsed by them.
+The launcher checks the Title ID, Content ID and versions in the package before unpacking anything, and the `eboot.bin` hash before installing the result. An update (USA 1.01, Japan 1.02, Europe 1.01) is laid over the base package of its own region, so install the base first and then the update. Any other version is refused.
 
-## Why this base (research summary)
+> [!WARNING]
+> **A package encrypted for a PS4 console can't be unpacked**, here or on a PC. The port doesn't decrypt anything and doesn't download the game.
 
-Investigated before starting (see `odd/tasks/odin-sphere-mac.md`, Log L2–L4):
+**Verified on macOS so far:** USA `CUSA05083` 1.00 (the first chapter was played through). The other builds are supported by the PC port and should work, but they haven't been run on a Mac.
 
-- **A PC version already exists**: [saulob/odin-sphere-leifthrasir-pc](https://github.com/saulob/odin-sphere-leifthrasir-pc)
-  — v0.3.0 (Nov 2026), active, 223★, same HLE approach as OpenCrown for Dragon's Crown.
-  No start from zero was needed; its gap is exactly **macOS**, the piece we know how to build.
-- **License reality**: upstream is **GPL-2.0-or-later**, so this fork must stay GPL-2.0-or-later.
-  (An MIT license was the original intent and is impossible for a derivative of a GPL project.)
-  Nezara/OpenCrown-PC has **no license at all**, so its code is reference-only unless Nezara
-  grants permission; opencrown-mac's own `recomp/` is MIT.
-- **Shared engine knowledge**: Vanillaware's asset formats (FTEX/FMBS/CRI) and PS4 HLE patterns
-  carry over from Dragon's Crown — reused as *knowledge*, not as code.
+## Getting started
 
-## Reusable from opencrown-mac
+1. **Download** `Odin-Sphere-Leifthrasir-macOS-arm64-<version>.dmg` and open it.
+2. **Drag** *Odin Sphere Leifthrasir* to **Applications**.
+3. **Open it.** The app is signed ad hoc, not with an Apple Developer ID (this is a free project), so macOS blocks it the first time. Try to open it, then go to **System Settings → Privacy & Security** and press **Open Anyway**. You only do this once.
+4. On the **Play** page press **Install game…** and choose your `.pkg`. Wait for **Ready to play** (about 3.3 GB are unpacked).
+5. Press **PLAY**. 🎉
 
-What our own opencrown-mac project contributes to this one, license by license:
+Keyboard in the launcher: **Enter** plays, **Cmd+S** saves the settings, **Cmd+Q** quits.
 
-- **`linux-port/recomp/` — the static x86-64 → arm64 recompiler (MIT, written in our fork).**
-  Generic for any PS4 PIE eboot; differential-tested. It is the backbone of Phase 8 and it is
-  MIT, so it can ship inside this GPL-2.0-or-later repository without any conflict.
-- **Packaging scripts and tests (MIT)**: `play-mac.sh`, `make-app-mac.sh`, `t7_compare.py` —
-  templates for the macOS app bundle and verification.
-- **Experience (no license needed)**: AppleClang/CMake on arm64, Mach-O gotchas, eboot
-  first-boot diagnostics workflow, diff-test methodology, notarization lessons.
-- **Not reusable without a new permission from Nezara**: OpenCrown's loader/HLE/renderer code
-  (`NOTICE.md:7` — the current permission only covers the macOS release of OpenCrown itself).
-  Not needed either: the fork already ships saulob's own GPL loader/HLE for this game.
+## The launcher
 
-## Roadmap
+- **Play:** install or reinstall the game, the **Ready to play** status, **Show this launcher**.
+- **Display:** display mode, window size, monitor, aspect ratio, graphics card, VSync, presentation, FSR 1 and RCAS.
+- **Graphics:** render resolution, SMAA, anisotropic filtering.
+- **Gameplay:** Menu & Subtitles language, Skip intro, Unlock Bookshelf, frame rate, the in-game frame counter.
+- **Cheats:** optional modifiers, all off by default. **F10** opens the in-game menu; it changes them for the current session only.
+- **Controls:** controller prompts (PlayStation or Xbox), controller and keyboard bindings, each with **Reset to defaults**.
+- **Trophies:** your local PS4 trophy progress.
+- **Bug Report:** preview a privacy-filtered report of the last run and save it as a text file, or open this repository's issue tracker.
+- **About:** versions, folders, **Reset all settings**, and diagnostics.
 
-Phase detail and acceptance criteria live in [`odd/tasks/odin-sphere-mac.md`](odd/tasks/odin-sphere-mac.md).
+Hold **Shift** while starting to bring the launcher back after turning **Show this launcher** off, or start the program with `--launcher`.
 
-> **Order note (D6, 2026-11-24):** native arm64 is primary — **Phase 8 (static recomp) now runs
-> before Phase 4**; the x86_64/Rosetta build is an optional differential oracle, not a deliverable.
+Render resolution and aspect ratio change the game's internal render targets. Only **16:9 Original** is undistorted: the 2D scene is laid out for 16:9, so wider ratios stretch it and narrower ones squeeze it. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
 
-- [x] **Phase 0 — Foundation.** Folder, repository, research, this roadmap, GPL-2.0 license. (T1)
-- [x] **Phase 1 — Upstream import.** Bring `saulob/odin-sphere-leifthrasir-pc` history into this
-      repo, map the tree (loader, runtime, `gpu/shadps4`, launcher), record the baseline. (T2)
-      → baseline recorded in `docs/UPSTREAM-BASELINE.md`
-- [ ] **Phase 2 — Toolchain baseline (native arm64).** CMake + AppleClang building the port as
-      Mach-O **arm64** on Apple Silicon against brew's arm64 dependencies; launcher and tools build
-      and link; document the build in `docs/`. (T3, D6)
-- [ ] **Phase 3 — Graphics decision.** Spike MoltenVK (Vulkan 1.3) vs a Metal path for the
-      shadPS4-derived video core; write the ADR; pick one (valid for both stages). (T4)
-- [ ] **Phase 4 — Loader/HLE on macOS (native arm64).** Platform shims, guest entry through the
-      recompiled eboot (Phase 8, moved before this phase), and first boot of the user's decrypted
-      dump up to the diagnostics log (no game files in the repo). (T5, D6)
-- [ ] **Phase 5 — Systems parity.** Input (DualSense/DualShock + keyboard), audio, saves under
-      `~/Library/Application Support`. (T6)
-- [ ] **Phase 6 — Playable (native arm64).** Verified playthrough on Apple Silicon with the
-      user's own dump; the x86_64/Rosetta build serves as optional differential reference. (T7, D6)
-- [ ] **Phase 7 — Packaging (native arm64).** `.app` bundle arm64, launcher UX, DMG, install-from-PKG
-      docs, distribution. (T8, D6)
-- [ ] **Phase 8 — Static recompilation of the guest (MOVED: runs before Phase 4).** eboot x86-64 →
-      C++ with our MIT recompiler from opencrown-mac, bridged to saulob's runtime,
-      differential-checked against the Rosetta reference build — the native path, since Rosetta 2's
-      full support ends with macOS 27. (T10, D6)
-- [ ] **Phase 9 — Upstream sync.** Keep merging saulob's releases; contribute macOS fixes upstream
-      where accepted. (T9, continuous)
+## Saves and settings
 
-## Working rules
+Everything lives in `~/Library/Application Support/Odin Sphere Leifthrasir/`, outside the app, so updating or deleting the app doesn't touch it:
 
-- **Steps by steps**: one phase at a time, verified before moving on.
-- **No game files, ever** — dumps and saves stay on the user's machine.
-- **License**: GPL-2.0-or-later for the port's own code, inherited from upstream.
-- Feature tracking: `odd/tasks/odin-sphere-mac.md` + visible task list in sessions.
+| Folder | Contents |
+|---|---|
+| `user/osl.ini` | Launcher and game settings |
+| `user/savedata/` | Your saves |
+| `user/trophy/` | Trophy progress and the list unpacked from your game |
+| `user/cache/<Title ID>/` | Shader cache, so later starts load faster |
+| `logs/` | One log per run; the newest 50 are kept |
+| `game/` | The installed game, unpacked from your own package |
+
+To keep everything somewhere else (for example an external drive), start the program with `OSL_PORTABLE_DIR=/some/folder`.
+
+## How it works
+
+The PS4's processor and a PC's share an instruction set (x86-64), so on a PC the game's machine code can run as it is. An Apple Silicon Mac is different: its processor is arm64. Rosetta 2 could translate the code on the fly, but Apple is phasing it out (full support ends with macOS 27), so this port translates the game **ahead of time** instead.
+
+1. **Static recompilation.** A recompiler (`recomp/`, MIT, shared with [opencrown-mac](https://github.com/Alountk/OpenCrown-MAC)) reads the game's own executable and the system libraries it uses, and generates arm64 code for them. It runs once, on your own copy, on your machine. The result is never distributed.
+2. **The loader and the PS4 libraries.** The recompiled game runs inside saulob's loader. Whenever it asks the "PS4" for something (open a file, play a sound, read the pad, save, draw a frame), the request goes to the port's own implementation of that library.
+3. **The renderer.** The game hands over PS4 GPU command lists. A video core derived from shadPS4 turns them into Vulkan, decoding the PS4's tiled textures and shaders on the way. **KosmicKrisp**, a Mesa driver, runs that Vulkan on Metal.
+
+The differences with the PC port are small and contained: the recompiled code, the memory and page-tracking details of Apple Silicon (16 KiB pages), the Vulkan driver, and the packaging.
+
+## Status
+
+| Area | State |
+|---|---|
+| Boot, intro, menus, first chapter | ✅ played through on an M2 Pro at 60 FPS |
+| Launcher, install from `.pkg` | ✅ |
+| `.app` + disk image, self-contained | ✅ (empty-environment launch verified) |
+| Later chapters, long sessions | ⚠️ not tested yet |
+| Gamepad and audio devices on macOS | ⚠️ not verified |
+| Other regions and the 1.01/1.02 updates | ⚠️ supported by the PC port, not run on a Mac |
+| Updates from inside the launcher | ⛔ off on macOS (no update feed yet) |
+
+Known gaps: some rarely used instructions in the game's code are still unsupported by the recompiler, and the fiber switch and host callbacks into guest code have not been exercised. Detailed notes live in [`odd/HANDOFF.md`](odd/HANDOFF.md) and the working log in [`odd/tasks/odin-sphere-mac.md`](odd/tasks/odin-sphere-mac.md).
+
+## Building from source
+
+You need Xcode with the command line tools and Homebrew. In short:
+
+```sh
+tools/build-macos.sh                                       # the app
+tools/build-kosmickrisp.sh                                 # the Vulkan driver, built from Mesa
+tools/package-macos.sh --icd-dir build/kosmickrisp --dmg   # the .app and the .dmg in dist/
+```
+
+The recompiled game modules are generated from your own copy with `build/recomp/dcp_recompile` and are never committed. The full steps are in [docs/BUILD.md](docs/BUILD.md) and [docs/MACOS.md](docs/MACOS.md); the choice of graphics path is explained in [docs/ADR-0001-VULKAN-ON-MACOS.md](docs/ADR-0001-VULKAN-ON-MACOS.md).
+
+## FAQ
+
+**Is this an emulator?** No. The game's code is translated to arm64 and runs natively. The port provides the PS4 system libraries the game calls.
+
+**Does it use Metal?** Indirectly. The renderer speaks Vulkan, and the bundled KosmicKrisp driver turns it into Metal. A native Metal renderer was considered and rejected ([ADR-0001](docs/ADR-0001-VULKAN-ON-MACOS.md)).
+
+**Why does macOS block the app the first time?** It isn't signed with an Apple Developer ID, because this is a free project. Use **Open Anyway** once, as described in [Getting started](#getting-started).
+
+**Do I need Rosetta 2?** No. Nothing in the app runs under Rosetta.
+
+**My package isn't accepted.** The launcher only installs the builds in the table above, from a decrypted package. The log (About → Diagnostics) says why a package was refused.
+
+**Where do I report a problem?** On the launcher's **Bug Report** page, or in this repository's [issues](https://github.com/Alountk/odin-sphere-mac/issues). Please don't send macOS problems to the upstream author.
 
 ## Credits
 
-- [saulob/odin-sphere-leifthrasir-pc](https://github.com/saulob/odin-sphere-leifthrasir-pc) — the PC port this is forked from (GPL-2.0-or-later).
-- [shadPS4](https://github.com/shadps4-emu/shadPS4) — renderer it derives from (own license, see upstream notices).
-- [TRG Launcher](https://github.com/TekRantGaming/trg-launcher) — launcher interface (MIT).
-- OpenCrown PC by Nezara — architectural reference for the HLE approach (no license; not copied).
+- **[saulob](https://github.com/saulob/odin-sphere-leifthrasir-pc)** — the Odin Sphere Leifthrasir PC port this is forked from: loader, PS4 libraries, launcher integration, cheats, localization (GPL-2.0-or-later).
+- **[shadPS4](https://github.com/shadps4-emu/shadPS4)** — the renderer it derives from.
+- **[TRG Launcher](https://github.com/TekRantGaming/trg-launcher)** — the launcher interface (MIT).
+- **[Mesa](https://www.mesa3d.org/) / KosmicKrisp** — the Vulkan-on-Metal driver (MIT).
+- **[opencrown-mac](https://github.com/Alountk/OpenCrown-MAC)** — the static recompiler (MIT) and the approach this port follows.
+- OpenCrown PC by Nezara — architectural reference for the HLE approach (no code copied).
 
-## License
+Third-party components in the app bundle are listed in [docs/THIRD-PARTY-NOTICES-MACOS.md](docs/THIRD-PARTY-NOTICES-MACOS.md).
 
-[GPL-2.0-or-later](LICENSE). Third-party components retain their respective licenses; see the
-upstream `packaging/licenses/THIRD-PARTY-LICENSES.txt` once Phase 1 lands. Game code and assets
-are not covered by this license.
+## Legal
+
+Odin Sphere Leifthrasir and its assets belong to Vanillaware, Atlus and Sega. This is a fan-made, independent project, not affiliated with or endorsed by them or by Sony. No game files are distributed; you must own the game. The port's own code is [GPL-2.0-or-later](LICENSE), inherited from upstream; third-party components keep their licenses.

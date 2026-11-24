@@ -127,6 +127,9 @@ add_library(osl_launcher STATIC host.cpp incident_page.cpp launcher.cpp my_repor
 target_compile_definitions(osl_launcher PRIVATE OSL_PORT_VERSION="${OSL_PORT_VERSION}")
 target_include_directories(osl_launcher PRIVATE ${PROJECT_SOURCE_DIR}/gpu/shim)
 target_link_libraries(osl_launcher PUBLIC osl_launcher_core trg_launcher osl_imgui_sdl miniz ${CMAKE_DL_LIBS})
+if(APPLE)
+    target_link_libraries(osl_launcher PUBLIC "-framework CoreGraphics")
+endif()
 
 # Windows: the helper that replaces the program after the launcher exits. It runs alone from a temporary folder,
 # so it is linked statically and imports only Windows' own DLLs (checked by tools\package.ps1 and the helper tests).
