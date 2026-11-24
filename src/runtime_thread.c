@@ -20,7 +20,9 @@
 #else
 #include <sys/syscall.h>
 #include <sys/mman.h>
+#ifdef __linux__
 #include <asm/prctl.h>
+#endif
 #endif
 #define ERR(n) ((int32_t)(UINT32_C(0x80020000)|(n)))
 #define ATTR_MAGIC UINT32_C(0x41545452)
@@ -117,9 +119,18 @@ static void set_gs(void *base) {
 }
 #define tls_block_alloc(size) _aligned_malloc(size,64)
 #else
+#ifdef __APPLE__
+/* macOS (T5): %gs is the host TLS on Darwin; needs a different guest-TCB strategy. */
+static void set_gs(void *base) {
+    (void)base;
+    fprintf(stderr, "STOP: guest TLS GS base is not implemented on macOS yet (T5)\n");
+    exit(21);
+}
+#else
 static void set_gs(void *base) {
     if (syscall(SYS_arch_prctl,ARCH_SET_GS,(unsigned long)base)) { perror("STOP: arch_prctl(ARCH_SET_GS)"); exit(21); }
 }
+#endif
 #define tls_block_alloc(size) aligned_alloc(64,size)
 #endif
 /* Build TCB/static TLS for the calling host thread and point GS at it. */
@@ -296,7 +307,12 @@ static ABI int32_t attr_set_guard(ThreadAttr **slot,uint64_t size) {
 static void set_host_name(const char *name) {
     char host[16]={0};
     memcpy(host,name,strnlen(name,sizeof(host)-1));
+#ifdef __APPLE__
+    /* Darwin's pthread_setname_np names the calling thread and takes no thread argument. */
+    pthread_setname_np(host);
+#else
     pthread_setname_np(pthread_self(),host);
+#endif
 #ifdef _WIN32
     /* winpthreads keeps its own name: the full one for debuggers, profilers and crash dumps. */
     wchar_t wide[64]={0};

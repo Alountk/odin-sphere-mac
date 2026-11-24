@@ -3,7 +3,13 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#if defined(__x86_64__) || defined(__i386__)
 #include <cpuid.h>
+#else
+/* arm64 (D6): <cpuid.h> is x86-only; this is its exact bit constant (leaf/word noted), used purely as a
+ * synthetic feature mask in the lzcnt-compat checks below. */
+#define bit_LZCNT 0x02000000u /* ext leaf 0x80000001 ECX[5] */
+#endif
 #include <chrono>
 #include <cmath>
 #include <csignal>

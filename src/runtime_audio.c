@@ -57,8 +57,11 @@ static void sleep_until(uint64_t deadline) {
     /* winpthreads' clock_nanosleep only takes CLOCK_REALTIME (EINVAL otherwise). */
     for (uint64_t now=now_ns(); now<deadline; now=now_ns()) compat_sleep_ns(deadline-now);
 #else
-    struct timespec t={(time_t)(deadline/1000000000u),(long)(deadline%1000000000u)};
-    while (clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&t,NULL)) {}
+    /* Darwin has no clock_nanosleep; sleep the remaining span in relative steps. */
+    for (uint64_t now=now_ns(); now<deadline; now=now_ns()) {
+        struct timespec t={(time_t)((deadline-now)/1000000000u),(long)((deadline-now)%1000000000u)};
+        nanosleep(&t,NULL);
+    }
 #endif
 }
 static int sdl_audio(void) {

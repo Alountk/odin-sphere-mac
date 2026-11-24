@@ -1,5 +1,18 @@
 #include "isa_emulate.h"
+#if defined(__x86_64__) || defined(__i386__)
 #include <cpuid.h>
+#else
+/* arm64 (D6): <cpuid.h> is x86-only; these are its exact bit constants (leaf/word noted), used
+ * purely as masks. isa_host_features() reports every bit present on arm64: nothing on this arch
+ * executes x86 guest code directly (static recompilation, T10), so no stub, no software
+ * emulation and no host CPU gate applies. */
+#define bit_OSXSAVE 0x08000000u /* leaf 1 ECX[27] */
+#define bit_AVX     0x10000000u /* leaf 1 ECX[28] */
+#define bit_POPCNT  0x00800000u /* leaf 1 ECX[23] */
+#define bit_MOVBE   0x00400000u /* leaf 1 ECX[22] */
+#define bit_BMI     0x00000008u /* leaf 7 EBX[3] */
+#define bit_LZCNT   0x02000000u /* ext leaf 0x80000001 ECX[5] */
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -163,6 +176,7 @@ size_t isa_emulate(const uint8_t *code, uint64_t rip, uint64_t gpr[16], uint64_t
 
 IsaHostFeatures isa_host_features(void) {
     IsaHostFeatures host = {0, 0, 0};
+#if defined(__x86_64__)
     unsigned a, b, c, d;
     if (__get_cpuid(1, &a, &b, &c, &d)) {
         host.leaf1_ecx = c;
@@ -174,6 +188,12 @@ IsaHostFeatures isa_host_features(void) {
     if (__get_cpuid_count(7, 0, &a, &b, &c, &d)) host.leaf7_ebx = b;
     if (__get_cpuid(0x80000001, &a, &b, &c, &d)) host.ext1_ecx = c;
     return host;
+#else
+    /* arm64 (D6): every x86 feature reads as present, so lzcnt_compat installs no x86 stubs,
+     * no software emulation is scheduled and the CPU gate passes; T10 replaces all of it. */
+    host.leaf1_ecx = host.leaf7_ebx = host.ext1_ecx = UINT32_MAX;
+    return host;
+#endif
 }
 
 unsigned isa_emulation_needed(IsaHostFeatures host) {
@@ -212,6 +232,9 @@ int isa_present_sets(IsaHostFeatures host, char *out, size_t size) {
 }
 
 void isa_host_name(char *out, size_t size) {
+#if !defined(__x86_64__)
+    snprintf(out, size, "arm64 host");
+#else
     unsigned regs[12] = {0}, high = __get_cpuid_max(0x80000000, NULL);
     for (unsigned i = 0; high >= 0x80000004 && i < 3; ++i)
         __get_cpuid(0x80000002 + i, &regs[4 * i], &regs[4 * i + 1], &regs[4 * i + 2], &regs[4 * i + 3]);
@@ -220,4 +243,5 @@ void isa_host_name(char *out, size_t size) {
     const char *name = brand;
     while (*name == ' ') ++name;
     snprintf(out, size, "%s", *name ? name : "unknown processor");
+#endif
 }

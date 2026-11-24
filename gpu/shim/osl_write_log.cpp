@@ -10,10 +10,17 @@
 #include <windows.h>
 #undef near
 #else
+#ifdef __APPLE__
+#include <sys/ucontext.h> // types only; Darwin's <ucontext.h> demands _XOPEN_SOURCE
+#else
 #include <ucontext.h>
-#include <unistd.h>
 #endif
-#include <x86intrin.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include "osl_darwin_compat.h" // gettid(2) is Linux-only; thread_selfid() stands in.
+#endif
+#endif
+#include "osl_x86_compat.h" // __rdtsc ring timestamps; arm64 stand-ins (D6)
 
 namespace OslWriteLog {
 namespace {
@@ -93,6 +100,23 @@ extern "C" void oslgpu_dump_guest_writes(void* ucontext) {
     // The loader passes EXCEPTION_POINTERS (see signal_context.cpp).
     const CONTEXT* c = static_cast<const EXCEPTION_POINTERS*>(ucontext)->ContextRecord;
     const std::uint64_t regs[] = {c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi, c->Rdi, c->R14, c->R15};
+#elif defined(__APPLE__)
+    // Darwin's mcontext is a pointer to the thread state struct, not a gregs[] array.
+    const auto* uc = static_cast<const ucontext_t*>(ucontext);
+    const auto& s = uc->uc_mcontext->__ss;
+#if defined(__x86_64__)
+    const std::uint64_t regs[] = {std::uint64_t(s.__rax), std::uint64_t(s.__rbx),
+                                  std::uint64_t(s.__rcx), std::uint64_t(s.__rdx),
+                                  std::uint64_t(s.__rsi), std::uint64_t(s.__rdi),
+                                  std::uint64_t(s.__r14), std::uint64_t(s.__r15)};
+#else
+    // arm64 (D6): Darwin's arm thread state carries x[29]/sp/pc — the guest's GPRs do not live in
+    // the host signal context on this port; print the host GPRs for the fault diagnosis.
+    const std::uint64_t regs[] = {std::uint64_t(s.__x[0]), std::uint64_t(s.__x[1]),
+                                  std::uint64_t(s.__x[2]), std::uint64_t(s.__x[3]),
+                                  std::uint64_t(s.__x[4]), std::uint64_t(s.__x[5]),
+                                  std::uint64_t(s.__x[6]), std::uint64_t(s.__x[7])};
+#endif
 #else
     const auto* uc = static_cast<const ucontext_t*>(ucontext);
     const auto* g = uc->uc_mcontext.gregs;
@@ -101,7 +125,11 @@ extern "C" void oslgpu_dump_guest_writes(void* ucontext) {
                                   std::uint64_t(g[REG_RSI]), std::uint64_t(g[REG_RDI]),
                                   std::uint64_t(g[REG_R14]), std::uint64_t(g[REG_R15])};
 #endif
+#if defined(__APPLE__) && !defined(__x86_64__)
+    const char* names[] = {"x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"};
+#else
     const char* names[] = {"rax", "rbx", "rcx", "rdx", "rsi", "rdi", "r14", "r15"};
+#endif
     for (int i = 0; i < 8; ++i) {
         std::fprintf(stderr, "Write log: %s=%#llx\n", names[i], (unsigned long long)regs[i]);
     }

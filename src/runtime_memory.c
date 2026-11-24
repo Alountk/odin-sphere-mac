@@ -325,10 +325,33 @@ static int pool(void) {
 }
 #else
 /* Direct memory occupies [0,POOL_SIZE) of the memfd, flexible memory [POOL_SIZE,+FLEX_SPAN). */
+#ifdef __APPLE__
+/* macOS (T5): no MAP_NORESERVE / MAP_FIXED_NOREPLACE. Defining them 0 preserves
+ * semantics: the code validates that the fixed hint was honored (base != USER_MIN),
+ * so hint-not-honored remains a handled failure. */
+#ifndef MAP_NORESERVE
+#define MAP_NORESERVE 0
+#endif
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0
+#endif
+#endif
 static int pool(void) {
     if (pool_fd>=0) return 0;
     runtime_memory_reserve();
+#ifdef __APPLE__
+    /* macOS (T5): no memfd_create; an unlinked TMPDIR file has the same lifetime semantics. */
+    char tmpl[4200];
+    const char *tmp=getenv("TMPDIR");
+    snprintf(tmpl,sizeof(tmpl),"%s/osl-guest-memory.XXXXXX",tmp && *tmp ? tmp : "/tmp");
+    pool_fd=mkstemp(tmpl);
+    if (pool_fd>=0) {
+        unlink(tmpl); /* name disappears at once; the storage lives as long as pool_fd */
+        fcntl(pool_fd,F_SETFD,FD_CLOEXEC);
+    }
+#else
     pool_fd=memfd_create("osl-guest-memory", MFD_CLOEXEC);
+#endif
     if (pool_fd<0 || ftruncate(pool_fd,(off_t)(POOL_SIZE+FLEX_SPAN))) return -1;
     void *view=mmap(NULL,POOL_SIZE+FLEX_SPAN,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_NORESERVE,pool_fd,0);
     if (view==MAP_FAILED) return -1;
@@ -364,7 +387,14 @@ static int host_protect(uintptr_t address, uint64_t size, int prot) {
     return in_user_range(address,size) ? mprotect((void *)address,size,prot) : -1;
 }
 static void host_discard(uint64_t phys, uint64_t size) {
+#ifdef __APPLE__
+    /* macOS (T5): F_PUNCHHOLE is best-effort; a failure only keeps stale pages cached. */
+    struct fpunchhole hole={.fp_flags=F_PUNCHHOLE,.reserved=0,.fp_offset=(off_t)phys,.fp_length=(off_t)size};
+    const int punched=fcntl(pool_fd,F_PUNCHHOLE,&hole);
+    (void)punched;
+#else
     fallocate(pool_fd,FALLOC_FL_PUNCH_HOLE|FALLOC_FL_KEEP_SIZE,(off_t)phys,(off_t)size);
+#endif
 }
 #endif
 /* Called before the GPU, audio or guest threads start, while a failure can still be reported. */

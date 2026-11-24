@@ -234,9 +234,19 @@ public:
         sigset_t pipe;
         sigemptyset(&pipe);
         sigaddset(&pipe, SIGPIPE);
+#ifdef __APPLE__
+        // Darwin has no sigtimedwait(2); drain any pending SIGPIPE via sigwait instead.
+        for (;;) {
+            sigset_t pending;
+            if (sigpending(&pending) != 0 || !sigismember(&pending, SIGPIPE)) break;
+            int sig = 0;
+            if (sigwait(&pipe, &sig) != 0) break;
+        }
+#else
         const timespec none{0, 0};
         while (sigtimedwait(&pipe, nullptr, &none) > 0) {
         }
+#endif
         pthread_sigmask(SIG_SETMASK, &previous_, nullptr);
     }
     SigpipeBlocked(const SigpipeBlocked&) = delete;

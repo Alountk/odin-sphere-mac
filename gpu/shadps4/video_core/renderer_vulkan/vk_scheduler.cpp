@@ -23,6 +23,7 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "osl_threads.h"
+#include "osl_x86_compat.h" // __builtin_ia32_pause below: x86 surface, arm64 stand-in (D6)
 
 namespace Vulkan {
 
