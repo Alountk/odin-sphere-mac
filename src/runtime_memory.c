@@ -1120,7 +1120,7 @@ int runtime_memory_region(uintptr_t address, uintptr_t *start, uintptr_t *end, i
     return found;
 }
 /* GPU page tracking: restrict host access, never beyond the guest's own protection. */
-void runtime_memory_gpu_protect(uintptr_t address, uint64_t size, int read, int write) {
+static void gpu_protect_apply(uintptr_t address, uint64_t size, int read, int write) {
     read_lock();
     for (size_t i=vma_index(address); i<vma_count && vmas[i].start<address+size; ++i) {
         if (vmas[i].kind==KIND_RESERVED) continue;
@@ -1132,6 +1132,57 @@ void runtime_memory_gpu_protect(uintptr_t address, uint64_t size, int read, int 
     }
     read_unlock();
 }
+#ifdef __APPLE__
+/* Apple Silicon hosts protect 16 KiB pages while the GPU tracks 4 KiB pages: a host page is restricted as far
+ * as its most restricted 4 KiB page (0 open, 1 no writes, 2 no access). The state of the four sub-pages is
+ * kept here, one byte per host page, in lazily allocated 1 GiB chunks. A write or read that faults on a host
+ * page restricted for a neighbour is resolved by the GPU layer for the whole host page (see page_manager.cpp). */
+#define GPU_HOST_PAGE 16384u
+#define GPU_CHUNK_SHIFT 30
+static uint8_t *gpu_state_chunks[1024];
+static pthread_mutex_t gpu_state_mutex=PTHREAD_MUTEX_INITIALIZER;
+static uint8_t *gpu_state_byte(uintptr_t address, int create) {
+    size_t chunk=address>>GPU_CHUNK_SHIFT;
+    if (chunk>=1024) return NULL;
+    if (!gpu_state_chunks[chunk]) {
+        if (!create) return NULL;
+        gpu_state_chunks[chunk]=calloc((size_t)1<<(GPU_CHUNK_SHIFT-14),1);
+        if (!gpu_state_chunks[chunk]) return NULL;
+    }
+    return &gpu_state_chunks[chunk][(address&(((uintptr_t)1<<GPU_CHUNK_SHIFT)-1))>>14];
+}
+static int gpu_host_page_state(uintptr_t page) {
+    const uint8_t *byte=gpu_state_byte(page,0);
+    int state=0;
+    for (int sub=0; byte && sub<4; ++sub) { int v=(*byte>>(sub*2))&3; if (v>state) state=v; }
+    return state;
+}
+void runtime_memory_gpu_protect(uintptr_t address, uint64_t size, int read, int write) {
+    const int state=read ? (write ? 0 : 1) : 2;
+    pthread_mutex_lock(&gpu_state_mutex);
+    for (uintptr_t a=address&~(uintptr_t)4095; a<address+size; a+=4096) {
+        uint8_t *byte=gpu_state_byte(a,state!=0);
+        if (!byte) continue;
+        const int shift=(int)((a>>12)&3)*2;
+        *byte=(uint8_t)((*byte&~(3u<<shift))|((unsigned)state<<shift));
+    }
+    const uintptr_t first=address&~(uintptr_t)(GPU_HOST_PAGE-1);
+    const uintptr_t last=(address+size+GPU_HOST_PAGE-1)&~(uintptr_t)(GPU_HOST_PAGE-1);
+    uintptr_t run=first;
+    int run_state=gpu_host_page_state(first);
+    for (uintptr_t page=first+GPU_HOST_PAGE; page<=last; page+=GPU_HOST_PAGE) {
+        const int next=page<last ? gpu_host_page_state(page) : -1;
+        if (next==run_state) continue;
+        gpu_protect_apply(run,page-run,run_state<2,run_state==0);
+        run=page; run_state=next;
+    }
+    pthread_mutex_unlock(&gpu_state_mutex);
+}
+#else
+void runtime_memory_gpu_protect(uintptr_t address, uint64_t size, int read, int write) {
+    gpu_protect_apply(address,size,read,write);
+}
+#endif
 /* Host view of a guest range, for the GPU backend: the range must be mapped. */
 int runtime_memory_is_mapped(uintptr_t address, uint64_t size) {
     const CachedRegion *c=cached_region(address);
