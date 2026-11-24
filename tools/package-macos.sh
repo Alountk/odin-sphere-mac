@@ -72,17 +72,14 @@ bundle_deps() {
 bundle_deps "$MACOS/$EXE_NAME"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS/$EXE_NAME"
 
-# App icon: .icns assembled from the generated PNGs (tools/make-app-icon.py).
-ICONS="$ROOT/packaging/icons"
+# App icon: .icns built from the 1024 px master (packaging/icons/macos-icon-1024.png).
+MASTER="$ROOT/packaging/icons/macos-icon-1024.png"
 ICONSET="$(mktemp -d)/AppIcon.iconset"
 mkdir -p "$ICONSET"
-cp "$ICONS/app-icon-16.png"  "$ICONSET/icon_16x16.png"
-cp "$ICONS/app-icon-32.png"  "$ICONSET/icon_16x16@2x.png"
-cp "$ICONS/app-icon-32.png"  "$ICONSET/icon_32x32.png"
-cp "$ICONS/app-icon-64.png"  "$ICONSET/icon_32x32@2x.png"
-cp "$ICONS/app-icon-128.png" "$ICONSET/icon_128x128.png"
-cp "$ICONS/app-icon-256.png" "$ICONSET/icon_128x128@2x.png"
-cp "$ICONS/app-icon-256.png" "$ICONSET/icon_256x256.png"
+for size in 16 32 128 256 512; do
+  sips -z $size $size "$MASTER" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+  sips -z $((size * 2)) $((size * 2)) "$MASTER" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$(dirname "$ICONSET")"
 
