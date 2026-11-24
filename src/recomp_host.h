@@ -19,6 +19,11 @@ void recomp_prepare(void *image, uint64_t size);
  * mapped at `base` (`size` bytes). Modules without a recompiled artifact are reported and left unregistered. */
 void recomp_register_module(unsigned index, void *base, uint64_t size);
 
+/* Calls the guest function at host address `fn` (identity-mapped guest address) with one SysV argument on
+ * a guest stack whose top is `stack_top`; returns the guest's rax. For thread entries and other callbacks
+ * the host services used to call as native code. */
+uint64_t recomp_call_guest_function(void *fn, uint64_t arg0, void *stack_top);
+
 /* Runs the module initializer at guest image offset init_off on the guest main stack.
  * Returns the initializer's result (guest rax truncated to int). */
 int recomp_module_init(void *image, uint64_t init_off, void *stack_top);

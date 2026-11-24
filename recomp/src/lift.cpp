@@ -289,7 +289,7 @@ struct Lifter {
         unsupported(in);
     }
 
-    // String instructions with and without rep. The direction flag is treated as always clear (cld is a no-op, std unsupported).
+    // String instructions with and without rep. The direction flag lives in Ctx::df (std sets it, cld clears it).
     bool string_insn(const Insn& in) {
         const std::string& mn = in.mnemonic;
         static const char* names[] = {"movs", "stos", "lods", "cmps", "scas"};
@@ -304,12 +304,13 @@ struct Lifter {
         const int n = sz == 'b' ? 1 : sz == 'w' ? 2 : sz == 'd' ? 4 : 8;
         const char* T = ut(n * 8);
         std::string step;
+        const std::string dl = fmt("(u64)(c->df ? -%dll : %dll)", n, n);  // the direction flag picks the stride's sign
         switch (kind) {
-        case 0: step = fmt("st<%s>(r[RDI], ld<%s>(r[RSI])); r[RSI] += %d; r[RDI] += %d;", T, T, n, n); break;
-        case 1: step = fmt("st<%s>(r[RDI], rd<%s>(r[RAX])); r[RDI] += %d;", T, T, n); break;
-        case 2: step = fmt("wr<%s>(r[RAX], ld<%s>(r[RSI])); r[RSI] += %d;", T, T, n); break;
-        case 3: step = fmt("(void)sub<%s>(ld<%s>(r[RSI]), ld<%s>(r[RDI]), fl); r[RSI] += %d; r[RDI] += %d;", T, T, T, n, n); break;
-        default: step = fmt("(void)sub<%s>(rd<%s>(r[RAX]), ld<%s>(r[RDI]), fl); r[RDI] += %d;", T, T, T, n); break;
+        case 0: step = fmt("st<%s>(r[RDI], ld<%s>(r[RSI])); r[RSI] += %s; r[RDI] += %s;", T, T, dl.c_str(), dl.c_str()); break;
+        case 1: step = fmt("st<%s>(r[RDI], rd<%s>(r[RAX])); r[RDI] += %s;", T, T, dl.c_str()); break;
+        case 2: step = fmt("wr<%s>(r[RAX], ld<%s>(r[RSI])); r[RSI] += %s;", T, T, dl.c_str()); break;
+        case 3: step = fmt("(void)sub<%s>(ld<%s>(r[RSI]), ld<%s>(r[RDI]), fl); r[RSI] += %s; r[RDI] += %s;", T, T, T, dl.c_str(), dl.c_str()); break;
+        default: step = fmt("(void)sub<%s>(rd<%s>(r[RAX]), ld<%s>(r[RDI]), fl); r[RDI] += %s;", T, T, T, dl.c_str()); break;
         }
         if (!in.rep_kind) return emit("{ " + step + " }"), true;
         // cmps / scas stop on the zero flag: repe while ZF = 1, repne while ZF = 0; the others just count rcx down
@@ -842,7 +843,10 @@ struct Lifter {
         if (mn == "clc") return emit("fl.cf = false;");
         if (mn == "stc") return emit("fl.cf = true;");
         if (mn == "cmc") return emit("fl.cf = !fl.cf;");
-        if (mn == "cld" || mn == "pause" || mn == "ldmxcsr" || mn == "prefetcht0" || mn == "prefetcht1" || mn == "prefetcht2" ||
+        if (mn == "rdtsc") return emit("{ u64 t = guest_tsc(); wr<u32>(r[RAX], u32(t)); wr<u32>(r[RDX], u32(t >> 32)); }");
+        if (mn == "cld") return emit("c->df = 0;");
+        if (mn == "std") return emit("c->df = 1;");
+        if (mn == "pause" || mn == "ldmxcsr" || mn == "prefetcht0" || mn == "prefetcht1" || mn == "prefetcht2" ||
             mn == "prefetchnta" || mn == "prefetchw" || mn == "prefetch")
             return;  // no effect on guest-visible state (the rounding mode in mxcsr is not modelled)
         if (mn == "mfence" || mn == "lfence" || mn == "sfence") return emit("__atomic_thread_fence(__ATOMIC_SEQ_CST);");
@@ -1071,7 +1075,7 @@ using namespace dcp::rt;
 #define DCP_LOAD() do { std::memcpy(r, c->r, sizeof r); std::memcpy(x, c->x, sizeof x); } while (0)
 #define DCP_SAVE() do { std::memcpy(c->r, r, sizeof r); std::memcpy(c->x, x, sizeof x); } while (0)
 #endif
-#define DCP_UNSUPPORTED(va) __builtin_trap()
+#define DCP_UNSUPPORTED(va) dcp::rt::unsupported_insn(va)
 )";
 }
 

@@ -40,13 +40,30 @@ struct Ctx {
     u64 r[16];
     u64 rflags;  // only meaningful when built with DCP_TEST_FLAGS (the differential tests)
     u64 tls_base;  // guest fs/gs segment base (the PS4 TCB); the lifter adds it to fs:/gs: memory operands
-    u64 pad_[2];
+    u64 df;        // direction flag (std = 1, cld = 0): string instructions walk backwards when set
+    u64 pad_[1];
     Vec x[16];   // ymm0..15
     Fpu fpu;
 };
 // A host function that runs when a hooked recompiled function is entered, with the registers of the call (rdi, rsi, ... and the
 // return address at [rsp]); the function body runs afterwards.
 using EntryHook = void (*)(Ctx*);
+// A lifted instruction the recompiler could not translate was reached: say where (module-relative VA), then trap (dcp_foreign.cpp).
+[[noreturn]] void unsupported_insn(u64 va);
+
+// rdtsc: a monotonic counter in guest "TSC" units (the PS4's 1.6 GHz). On arm64 it is the generic timer rescaled; elsewhere the host TSC.
+inline u64 guest_tsc() {
+#if defined(__aarch64__)
+    u64 ticks, freq;
+    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(ticks));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(freq));
+    return u64((unsigned __int128)ticks * 1600000000ull / (freq ? freq : 24000000ull));
+#else
+    u32 lo, hi;
+    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
+    return (u64(hi) << 32) | lo;
+#endif
+}
 using SiteHook = u64 (*)(Ctx*);  // a site hook (dcp_recompile --patches "site" lines): non-zero leaves for the line's target
 static_assert(__builtin_offsetof(Ctx, x) == 160, "the differential test's assembly trampoline hard-codes this layout");
 

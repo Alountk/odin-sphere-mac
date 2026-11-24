@@ -36,6 +36,12 @@ void generic_foreign(Ctx* c, u64 target) {
 
 }  // namespace
 
+void unsupported_insn(u64 va) {
+    std::fprintf(stderr, "recomp: unsupported instruction executed at module-relative VA 0x%llx\n", (unsigned long long)va);
+    std::fflush(stderr);
+    __builtin_trap();
+}
+
 void set_foreign_diagnostics(u64 image_base, u64 image_size) {
     g_img_base = image_base;
     g_img_size = image_size;

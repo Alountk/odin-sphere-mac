@@ -290,6 +290,25 @@ static void test_tls_segment_operands() {
     CHECK(lifted(plain, sizeof plain).find("tls_base") == std::string::npos);
 }
 
+static void test_direction_flag() {
+    // std / cld drive Ctx::df and the string instructions step by its sign (memmove-style backward copies).
+    const std::set<uint64_t> fns{0x1000};
+    auto lifted = [&](std::initializer_list<uint8_t> bytes) {
+        std::vector<uint8_t> code(bytes);
+        code.push_back(0xc3);
+        const Function fn = discover_function(code.data(), code.size(), 0x1000, 0x1000, code.size());
+        return lift_function(fn, fns, "eboot", false).code;
+    };
+    const std::string st = lifted({0xfd});   // std
+    CHECK(st.find("c->df = 1;") != std::string::npos && st.find("DCP_UNSUPPORTED") == std::string::npos);
+    CHECK(lifted({0xfc}).find("c->df = 0;") != std::string::npos);  // cld
+    const std::string mv = lifted({0xf3, 0xa4});  // rep movsb
+    CHECK(mv.find("c->df ? -1ll : 1ll") != std::string::npos && mv.find("r[RSI] += (u64)(c->df") != std::string::npos);
+    const std::string ts = lifted({0x0f, 0x31});  // rdtsc
+    CHECK(ts.find("guest_tsc()") != std::string::npos && ts.find("DCP_UNSUPPORTED") == std::string::npos);
+    CHECK(lifted({0xf3, 0x48, 0xa5}).find("c->df ? -8ll : 8ll") != std::string::npos);  // rep movsq
+}
+
 static void test_site_hooks() {
     // 0x1000 cmp edi,0 ; 0x1003 jne 0x100b ; 0x1005 mov eax,10 ; 0x100a ret ; 0x100b mov eax,20 ; 0x1010 ret
     const uint8_t code[] = {0x83, 0xff, 0x00, 0x75, 0x06, 0xb8, 0x0a, 0x00, 0x00, 0x00, 0xc3, 0xb8, 0x14, 0x00, 0x00, 0x00, 0xc3};
@@ -425,6 +444,7 @@ int main() {
     test_site_hooks();
     test_indirect_call_operand_order();
     test_tls_segment_operands();
+    test_direction_flag();
     test_eh_frame();
     if (g_fail) return 1;
     std::puts("recomp: all tests passed");

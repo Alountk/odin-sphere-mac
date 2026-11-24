@@ -81,6 +81,10 @@ void recomp_register_module(unsigned index, void *base, uint64_t size) {
     std::fprintf(stderr, "recomp: warning: no recompiled artifact for linked module %u\n", index);
 }
 
+uint64_t recomp_call_guest_function(void *fn, uint64_t arg0, void *stack_top) {
+    return call_guest_at(nullptr, (dcp::rt::u64)(uintptr_t)fn, arg0, 0, 0, stack_top);
+}
+
 int recomp_module_init(void *image, uint64_t init_off, void *stack_top) {
     return (int)call_guest_at(image, init_off, 0, 0, 0, stack_top);
 }

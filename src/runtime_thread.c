@@ -7,6 +7,9 @@
  * the same 9-byte instruction with another displacement. */
 #define _GNU_SOURCE
 #include "runtime.h"
+#if defined(__aarch64__) && !defined(_WIN32)
+#include "recomp_host.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -385,7 +388,14 @@ static void *host_start(void *p) {
     GuestThread *t=p;
     attach(t);
     set_host_name(t->name);
+#if defined(__aarch64__) && !defined(_WIN32)
+    /* Recompiled guest: the pthread keeps its own host stack; the PS4 stack only carries the guest's rsp. */
+    if (!t->stack) { fputs("STOP: guest thread without a guest stack\n",stderr); exit(21); }
+    if (!exit_setjmp(t)) t->result=(void *)(uintptr_t)recomp_call_guest_function((void *)t->entry,(uint64_t)(uintptr_t)t->argument,
+                                                                                 (unsigned char *)t->stack+t->stack_size);
+#else
     if (!exit_setjmp(t)) t->result=t->entry(t->argument);
+#endif
     runtime_thread_keys_cleanup();
     pthread_mutex_lock(&lock); t->finished=1; ++exited;
 #ifndef _WIN32
@@ -416,9 +426,17 @@ static int32_t create(GuestThread **out,ThreadAttr **attr_slot,GuestEntry entry,
 #else
     reap_detached();
     stack_bytes=(stack_bytes+16383)&~(size_t)16383;
+#if defined(__aarch64__)
+    /* Recompiled guest (macOS): host C++ frames nest with guest calls, so the pthread gets its own large lazily
+     * committed host stack; t->stack stays the guest-visible PS4 stack. */
+    t->stack=runtime_stack_acquire(stack_bytes);
+    if (t->stack) t->stack_size=stack_bytes;
+    pthread_attr_setstacksize(&host,(size_t)256<<20);
+#else
     t->stack=runtime_stack_acquire(stack_bytes);
     if (t->stack) { t->stack_size=stack_bytes; pthread_attr_setstack(&host,t->stack,stack_bytes); }
     else pthread_attr_setstacksize(&host,stack_bytes);
+#endif
 #endif
     publish(t);
     /* Publish the handle before the thread can run and inspect itself. */
