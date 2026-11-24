@@ -8,7 +8,7 @@
 #include <iterator>
 #include <stdexcept>
 
-#include "loader/elf.h"
+#include "elf_reader.h"
 
 namespace dcp::recomp {
 namespace {

@@ -11,7 +11,7 @@
 
 #include "cfg.h"
 #include "lift.h"
-#include "loader/elf.h"
+#include "elf_reader.h"
 #include "module.h"
 
 using namespace dcp;
