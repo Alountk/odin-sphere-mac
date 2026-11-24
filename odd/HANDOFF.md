@@ -109,6 +109,8 @@ macOS facts: kernel Guard [0xfc0000000,0x7000000000); guest range [0x8000000000,
 [0x800000000,0xfc0000000); the loader runs on a worker thread, the Cocoa main thread serves launcher + window.
 Other open items: fiber switch stub, host-service callbacks into guest code, cli/sti/int1/enter/vpmax* insns.
 
+Notarization is permanently out of scope (free projects): ad-hoc signature only, see `docs/MACOS.md`.
+
 ## After T10 → T5 (first native boot) known gaps (L15)
 
 1. Decoder drops `fs:`/`gs:` memory-operand prefixes — count empirically at first boot;
