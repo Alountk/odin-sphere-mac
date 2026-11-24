@@ -263,13 +263,12 @@ std::vector<const char*> GetInstanceLayers(bool enable_validation, bool enable_c
     return layers;
 }
 
-vk::UniqueInstance CreateInstance(Frontend::WindowSystemType window_type, bool enable_validation,
-                                  bool enable_crash_diagnostic) {
-    LOG_INFO(Render_Vulkan, "Creating vulkan instance");
-
 #if defined(__APPLE__)
-    // Initialize the environment with the path to the included ICD, so that the loader will
-    // find it.
+// Points the Vulkan loader at the ICD shipped beside the executable. Every instance the process
+// makes (the launcher's device probe included) must pick the same driver as the renderer: the
+// system MoltenVK lacks robustBufferAccess2/nullDescriptor, so a probe that fell back to it would
+// reject a machine the bundled driver (KosmicKrisp) runs fine (ADR-0001).
+static void SelectBundledIcd() {
     static const auto icd_path = [] {
         char path[PATH_MAX];
         u32 length = PATH_MAX;
@@ -277,7 +276,16 @@ vk::UniqueInstance CreateInstance(Frontend::WindowSystemType window_type, bool e
         return std::filesystem::path(path).parent_path();
     }();
     setenv("VK_DRIVER_FILES", icd_path.c_str(), true);
+}
+#else
+static void SelectBundledIcd() {}
 #endif
+
+vk::UniqueInstance CreateInstance(Frontend::WindowSystemType window_type, bool enable_validation,
+                                  bool enable_crash_diagnostic) {
+    LOG_INFO(Render_Vulkan, "Creating vulkan instance");
+
+    SelectBundledIcd();
 
     static vk::detail::DynamicLoader dl;
     VULKAN_HPP_DEFAULT_DISPATCHER.init(
@@ -467,8 +475,19 @@ vk::UniqueInstance CreateInstance(Frontend::WindowSystemType window_type, bool e
 
 // osl: init(Instance) must run in this file, the only one that defines VK_USE_PLATFORM_*.
 vk::ResultValue<vk::UniqueInstance> CreateProbeInstance() {
+    SelectBundledIcd();
     const vk::ApplicationInfo application{.apiVersion = TargetVulkanApiVersion};
+#if defined(__APPLE__)
+    // Same opt-in as CreateInstance (ADR-0001): without it a portability ICD such as MoltenVK is
+    // invisible and the probe reports "no Vulkan graphics driver".
+    const std::array<const char*, 1> extensions{VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME};
+    auto created = vk::createInstanceUnique({.flags = vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR,
+                                             .pApplicationInfo = &application,
+                                             .enabledExtensionCount = static_cast<u32>(extensions.size()),
+                                             .ppEnabledExtensionNames = extensions.data()});
+#else
     auto created = vk::createInstanceUnique({.pApplicationInfo = &application});
+#endif
     if (created.result == vk::Result::eSuccess) {
         VULKAN_HPP_DEFAULT_DISPATCHER.init(*created.value);
     }

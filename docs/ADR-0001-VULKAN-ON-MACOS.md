@@ -112,3 +112,12 @@ Required-device-extension matrix on MoltenVK (spike output):
 - Mesa docs: KosmicKrisp driver page; LunarG "The State of Vulkan on Apple" (2026-10-15)
 - Local: /opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json, molten-vk 1.4.2, vulkan-loader 1.4.363.0
 - Spec: odd/tasks/odin-sphere-mac.md (T4, L11)
+
+## Amendment (2026-11-24, T5 first boot): MoltenVK is insufficient; use KosmicKrisp
+
+The T4 spike checked extensions, not features. `vulkaninfo` with MoltenVK 1.4.2 on an M2 Pro reports
+`robustBufferAccess2 = false` and `nullDescriptor = false`; this renderer requires both (`IsDeviceUsable`,
+`vk_instance.cpp` asserts) and also needs `drawIndirectCount`. KosmicKrisp (Mesa on Metal 4) reports all three
+as true, so it is the **primary** ICD and MoltenVK is not usable as-is. The ICD is selected beside the
+executable (`SelectBundledIcd`, shared by the renderer instance and the launcher's device probe).
+
