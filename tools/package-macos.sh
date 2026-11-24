@@ -70,6 +70,9 @@ bundle_deps() {
 }
 
 bundle_deps "$MACOS/$EXE_NAME"
+# The Vulkan driver may link Homebrew libraries too (a Mesa build links SPIRV-Tools).
+chmod u+w "$FRAMEWORKS/libvulkan_kosmickrisp.dylib"
+bundle_deps "$FRAMEWORKS/libvulkan_kosmickrisp.dylib"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS/$EXE_NAME"
 
 # App icon: .icns built from the 1024 px master (packaging/icons/macos-icon-1024.png).
