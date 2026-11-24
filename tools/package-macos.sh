@@ -5,7 +5,7 @@
 # (KosmicKrisp, ADR-0001) in Frameworks, with its ICD manifest in Resources/vulkan.
 # It never contains game data: the user installs their own PKG from the launcher.
 #
-# Usage: tools/package-macos.sh [--build-dir DIR] [--out DIR] [--icd-dir DIR]
+# Usage: tools/package-macos.sh [--build-dir DIR] [--out DIR] [--icd-dir DIR] [--dmg]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,7 +14,7 @@ OUT_DIR="$ROOT/dist"
 ICD_DIR="${OSL_KOSMICKRISP_DIR:-/opt/homebrew/share/android-commandlinetools/emulator/lib64/vulkan}"
 APP_NAME="Odin Sphere Leifthrasir"
 EXE_NAME="odin_sphere_leifthrasir"
-VERSION="$(sed -n 's/^project([^ ]* VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt" | head -1)"
+VERSION="$(sed -n 's/^set(OSL_PORT_VERSION "\([0-9.]*\)").*/\1/p' "$ROOT/CMakeLists.txt" | head -1)"
 VERSION="${VERSION:-0.0.0}"
 
 while [[ $# -gt 0 ]]; do
@@ -22,6 +22,7 @@ while [[ $# -gt 0 ]]; do
     --build-dir) BUILD_DIR="$2"; shift 2 ;;
     --out) OUT_DIR="$2"; shift 2 ;;
     --icd-dir) ICD_DIR="$2"; shift 2 ;;
+    --dmg) MAKE_DMG=1; shift ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -71,6 +72,20 @@ bundle_deps() {
 bundle_deps "$MACOS/$EXE_NAME"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS/$EXE_NAME"
 
+# App icon: .icns assembled from the generated PNGs (tools/make-app-icon.py).
+ICONS="$ROOT/packaging/icons"
+ICONSET="$(mktemp -d)/AppIcon.iconset"
+mkdir -p "$ICONSET"
+cp "$ICONS/app-icon-16.png"  "$ICONSET/icon_16x16.png"
+cp "$ICONS/app-icon-32.png"  "$ICONSET/icon_16x16@2x.png"
+cp "$ICONS/app-icon-32.png"  "$ICONSET/icon_32x32.png"
+cp "$ICONS/app-icon-64.png"  "$ICONSET/icon_32x32@2x.png"
+cp "$ICONS/app-icon-128.png" "$ICONSET/icon_128x128.png"
+cp "$ICONS/app-icon-256.png" "$ICONSET/icon_128x128@2x.png"
+cp "$ICONS/app-icon-256.png" "$ICONSET/icon_256x256.png"
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf "$(dirname "$ICONSET")"
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -79,6 +94,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>$APP_NAME</string>
   <key>CFBundleDisplayName</key><string>$APP_NAME</string>
   <key>CFBundleIdentifier</key><string>io.github.alountk.odin-sphere-mac</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleExecutable</key><string>$EXE_NAME</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
@@ -110,3 +126,15 @@ done < <(find "$APP" -type f \( -name '*.dylib' -o -name "$EXE_NAME" \))
 [[ $bad -eq 0 ]] || exit 1
 codesign --verify --deep --strict "$APP"
 echo "bundle ready: $APP ($(du -sh "$APP" | cut -f1))"
+
+# Optional disk image (--dmg): the .app plus an Applications shortcut, compressed.
+if [[ "${MAKE_DMG:-0}" == "1" ]]; then
+  STAGE="$(mktemp -d)"
+  cp -R "$APP" "$STAGE/"
+  ln -s /Applications "$STAGE/Applications"
+  DMG="$OUT_DIR/Odin-Sphere-Leifthrasir-macOS-arm64-v$VERSION.dmg"
+  rm -f "$DMG"
+  hdiutil create -quiet -volname "$APP_NAME" -srcfolder "$STAGE" -format UDZO "$DMG"
+  rm -rf "$STAGE"
+  echo "disk image ready: $DMG ($(du -sh "$DMG" | cut -f1))"
+fi
