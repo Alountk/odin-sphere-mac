@@ -1,6 +1,10 @@
 #include "lzcnt_compat.h"
 
+#if defined(__x86_64__) || defined(__i386__)
 #include <cpuid.h>
+#else
+#define bit_LZCNT 0x02000000u /* ext leaf 0x80000001 ECX[5], from the x86-only <cpuid.h> (D6) */
+#endif
 #include <string.h>
 
 enum { STUB_STRIDE = 96, JMP_REL32 = 5, REL32_REACH = 0x7ff00000 };

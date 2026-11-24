@@ -84,6 +84,18 @@ static void host_return_to_thread(HostFiber *from) { (void)from; SwitchToFiber(f
  * stores its pointer in *save and continues on `to`, a stack prepared the same way. */
 void osl_fiber_switch(void **save, void *to);
 void osl_fiber_start(void);
+#if defined(__x86_64__)
+#if defined(__APPLE__)
+/* Mach-O: C symbols carry a leading underscore; .type/.size are ELF-only. */
+__asm__(".text\n.globl _osl_fiber_switch\n_osl_fiber_switch:\n"
+        " push %rbp\n push %rbx\n push %r12\n push %r13\n push %r14\n push %r15\n"
+        " sub $8,%rsp\n stmxcsr (%rsp)\n fnstcw 4(%rsp)\n"
+        " mov %rsp,(%rdi)\n mov %rsi,%rsp\n"
+        " ldmxcsr (%rsp)\n fldcw 4(%rsp)\n add $8,%rsp\n"
+        " pop %r15\n pop %r14\n pop %r13\n pop %r12\n pop %rbx\n pop %rbp\n ret\n"
+        ".globl _osl_fiber_start\n_osl_fiber_start:\n"
+        " mov %rbx,%rdi\n call *%r12\n ud2\n");
+#else
 __asm__(".text\n.globl osl_fiber_switch\n.type osl_fiber_switch,@function\nosl_fiber_switch:\n"
         " push %rbp\n push %rbx\n push %r12\n push %r13\n push %r14\n push %r15\n"
         " sub $8,%rsp\n stmxcsr (%rsp)\n fnstcw 4(%rsp)\n"
@@ -94,6 +106,21 @@ __asm__(".text\n.globl osl_fiber_switch\n.type osl_fiber_switch,@function\nosl_f
         ".globl osl_fiber_start\n.type osl_fiber_start,@function\nosl_fiber_start:\n"
         " mov %rbx,%rdi\n call *%r12\n ud2\n"
         ".size osl_fiber_start,.-osl_fiber_start\n");
+#endif
+#else
+/* arm64 (T5): fiber switching and its x86 stack layout are a design item for the arm64 runtime
+ * (callee-saved x19-x28/fp/lr frame instead of r15-rbp + MXCSR/x87 words). Fail fast if the
+ * guest runtime reaches a fiber switch before that exists. */
+void osl_fiber_switch(void **save, void *to) {
+    (void)save; (void)to;
+    fputs("STOP: osl_fiber_switch needs its arm64 implementation (T5)\n", stderr);
+    _exit(70);
+}
+void osl_fiber_start(void) {
+    fputs("STOP: osl_fiber_start needs its arm64 implementation (T5)\n", stderr);
+    _exit(70);
+}
+#endif
 
 static void fiber_main(HostFiber *f) {
     f->entry(f->arg_on_initialize, f->arg_to_deliver);

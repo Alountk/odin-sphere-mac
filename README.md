@@ -14,10 +14,10 @@ PS4 system libraries (HLE). It is **not an emulator**.
 
 - **Base:** fork of saulob's PC port (Windows native, Linux experimental), which already runs the
   original eboot with a shadPS4-derived Vulkan renderer.
-- **Target:** macOS on Apple Silicon, in two stages: first the upstream x86-64 build running under
-  **Rosetta 2** (fast path to a playable build), then a **native arm64** build via static
-  recompilation of the eboot — so the game keeps working after Rosetta 2's full support ends
-  (macOS 27 is the last full-support release; macOS 28, fall 2027, keeps it for legacy software).
+- **Target:** macOS on Apple Silicon — **native arm64 first**, built by statically recompiling the
+  eboot (the opencrown-mac approach): Rosetta 2's full support ends with macOS 27, and macOS 28
+  ends general-purpose translation, so an x86-64 build is kept only as an optional
+  differential-test reference while Rosetta lasts.
 - **Graphics path:** to be decided by a spike — MoltenVK (Vulkan 1.3 on Metal) vs a Metal backend
   (Phase 3 ADR).
 
@@ -67,26 +67,31 @@ What our own opencrown-mac project contributes to this one, license by license:
 
 Phase detail and acceptance criteria live in [`odd/tasks/odin-sphere-mac.md`](odd/tasks/odin-sphere-mac.md).
 
+> **Order note (D6, 2026-11-24):** native arm64 is primary — **Phase 8 (static recomp) now runs
+> before Phase 4**; the x86_64/Rosetta build is an optional differential oracle, not a deliverable.
+
 - [x] **Phase 0 — Foundation.** Folder, repository, research, this roadmap, GPL-2.0 license. (T1)
 - [x] **Phase 1 — Upstream import.** Bring `saulob/odin-sphere-leifthrasir-pc` history into this
       repo, map the tree (loader, runtime, `gpu/shadps4`, launcher), record the baseline. (T2)
       → baseline recorded in `docs/UPSTREAM-BASELINE.md`
-- [ ] **Phase 2 — Toolchain baseline (Rosetta 2 path).** CMake + AppleClang building the port as
-      Mach-O **x86_64** on Apple Silicon, running under Rosetta 2; launcher and tools build and
-      start; pin dependencies; document the build in `docs/`. (T3)
+- [ ] **Phase 2 — Toolchain baseline (native arm64).** CMake + AppleClang building the port as
+      Mach-O **arm64** on Apple Silicon against brew's arm64 dependencies; launcher and tools build
+      and link; document the build in `docs/`. (T3, D6)
 - [ ] **Phase 3 — Graphics decision.** Spike MoltenVK (Vulkan 1.3) vs a Metal path for the
       shadPS4-derived video core; write the ADR; pick one (valid for both stages). (T4)
-- [ ] **Phase 4 — Loader/HLE on macOS (Rosetta 2).** Platform shims and first boot of the user's
-      decrypted dump up to the diagnostics log (no game files in the repo). (T5)
+- [ ] **Phase 4 — Loader/HLE on macOS (native arm64).** Platform shims, guest entry through the
+      recompiled eboot (Phase 8, moved before this phase), and first boot of the user's decrypted
+      dump up to the diagnostics log (no game files in the repo). (T5, D6)
 - [ ] **Phase 5 — Systems parity.** Input (DualSense/DualShock + keyboard), audio, saves under
       `~/Library/Application Support`. (T6)
-- [ ] **Phase 6 — Playable under Rosetta 2.** Verified playthrough on Apple Silicon with the
-      user's own dump. (T7)
-- [ ] **Phase 7 — Packaging (x86_64/Rosetta).** `.app` bundle, launcher UX, DMG, install-from-PKG
-      docs, distribution. (T8)
-- [ ] **Phase 8 — Native arm64, no Rosetta.** Static recompilation of the eboot with our MIT
-      recompiler from opencrown-mac, bridged to saulob's runtime; the long-term path after
-      Rosetta 2's full support ends. (T10)
+- [ ] **Phase 6 — Playable (native arm64).** Verified playthrough on Apple Silicon with the
+      user's own dump; the x86_64/Rosetta build serves as optional differential reference. (T7, D6)
+- [ ] **Phase 7 — Packaging (native arm64).** `.app` bundle arm64, launcher UX, DMG, install-from-PKG
+      docs, distribution. (T8, D6)
+- [ ] **Phase 8 — Static recompilation of the guest (MOVED: runs before Phase 4).** eboot x86-64 →
+      C++ with our MIT recompiler from opencrown-mac, bridged to saulob's runtime,
+      differential-checked against the Rosetta reference build — the native path, since Rosetta 2's
+      full support ends with macOS 27. (T10, D6)
 - [ ] **Phase 9 — Upstream sync.** Keep merging saulob's releases; contribute macOS fixes upstream
       where accepted. (T9, continuous)
 

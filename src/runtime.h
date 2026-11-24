@@ -33,6 +33,10 @@ void runtime_set_procparam(void *param);
 void **runtime_application_heap_api(void);
 uintptr_t runtime_thread_resolve(const char *name);
 void runtime_thread_report(void);
+#ifdef __APPLE__
+/* The calling thread's guest TCB (what the guest's fs:/gs: base would be); see runtime_thread.c. */
+uintptr_t runtime_guest_tls_base(void);
+#endif
 void runtime_set_main_tls(const void *data, uint64_t filesz, uint64_t memsz, uint64_t align);
 void runtime_thread_attach_main(void);
 /* Cancellation points: a guest thread with a pending scePthreadCancel exits there (result 1). A blocking wait

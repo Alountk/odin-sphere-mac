@@ -135,6 +135,11 @@ std::string EnvironmentValue(const char* name) {
 IncidentPage::IncidentPage(Places places)
     : places_(std::move(places)), my_reports_(places_.user_dir / kReportHistoryFile) {
     service_.endpoint = ResolveEndpoint(kBugReportServiceUrl, EnvironmentValue(kBugReportUrlVariable));
+#ifdef __APPLE__
+    // The built-in report service belongs to the upstream port; macOS reports go to the issue tracker
+    // unless OSL_BUG_REPORT_URL names a service for one run.
+    service_.endpoint = ResolveEndpoint("", EnvironmentValue(kBugReportUrlVariable));
+#endif
     Log(service_.endpoint.configured() ? "Bug report: service " + service_.endpoint.url : "Bug report: service address not valid");
 }
 

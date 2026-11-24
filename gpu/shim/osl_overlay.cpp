@@ -32,7 +32,19 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 
 // DejaVu Sans (Cyrillic), embedded (third_party/fonts, Bitstream Vera license).
-#ifdef _WIN32
+#if defined(__APPLE__)
+// Mach-O: C symbols carry a leading underscore; .hidden is spelled .private_extern.
+asm(".section __TEXT,__const\n"
+    ".balign 16\n"
+    ".private_extern _osl_font_ttf\n"
+    ".globl _osl_font_ttf\n"
+    "_osl_font_ttf:\n"
+    ".incbin \"" OSL_FONT_PATH "\"\n"
+    ".private_extern _osl_font_ttf_end\n"
+    ".globl _osl_font_ttf_end\n"
+    "_osl_font_ttf_end:\n"
+    ".text\n");
+#elif defined(_WIN32)
 asm(".section .rdata,\"dr\"\n"
     ".balign 16\n"
     ".global osl_font_ttf\n"

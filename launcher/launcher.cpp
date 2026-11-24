@@ -336,7 +336,10 @@ public:
         UseTextLanguageOf(settings_);
         launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
         updater_ = std::make_unique<trg::update::UpdateController>(MakeUpdateConfig(InstallDir(), OSL_PORT_VERSION));
+#ifndef __APPLE__
+        // The upstream releases hold Windows and Linux packages only; the macOS port has no update feed yet.
         updater_->StartCheck();
+#endif
         ApplySavedPrompts();
 
         outcome = Outcome::kRunning;
@@ -576,11 +579,19 @@ private:
         c.fonts = fonts_;
         c.branding.title = "ODIN SPHERE LEIFTHRASIR";
         c.branding.subtitle_color = kAccent;
+#ifdef __APPLE__
+        c.branding.subtitle_segments = {
+            {"MACOS PORT   \xC2\xB7   ", ""},
+            {"v" OSL_PORT_VERSION "   \xC2\xB7   ", ""},
+            {"BASED ON SAULOB'S PC PORT", kAuthorUrl},
+        };
+#else
         c.branding.subtitle_segments = {
             {"PC PORT   \xC2\xB7   ", ""},
             {"v" OSL_PORT_VERSION "   \xC2\xB7   ", ""},
             {"BY SAULOB", kAuthorUrl},
         };
+#endif
         c.branding.background = LauncherHeader([this](int width, int height) { return HeaderArtTexture(width, height); },
                                                header_art_aspect_);
         c.sponsor = {"Sponsor on GitHub", kSponsorUrl, sponsor_icon_};

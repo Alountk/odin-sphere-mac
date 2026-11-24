@@ -38,7 +38,17 @@ static uint64_t pool_size_bytes(void) {
 #define POOL_SIZE pool_size_bytes()
 #define FLEXIBLE_SIZE (UINT64_C(448) * 1024 * 1024)
 #define PAGE UINT64_C(16384)
+#ifdef __APPLE__
+/* macOS arm64 reserves [0xfc0000000, 0x7000000000) as a kernel guard in every process (vmmap "Guard",
+ * mmap/mach_vm_allocate refuse it), and the system scatters its own mappings (malloc, ASLR arenas) up to
+ * ~0x7f00000000 (measured over several runs). The guest range therefore starts at 512 GiB and still ends
+ * below 1 TiB, the constraint PS4 code actually imposes (40-bit packed pointers): 496 GiB of room. */
+#define USER_MIN UINT64_C(0x8000000000)
+#define LOW_MAX UINT64_C(0x0fc0000000)
+#else
 #define USER_MIN UINT64_C(0x1000000000)
+#define LOW_MAX USER_MIN
+#endif
 #define USER_MAX UINT64_C(0xfc00000000)
 #define LIMIT 4096
 #define INVALID ((int32_t)UINT32_C(0x80020016))
@@ -325,10 +335,61 @@ static int pool(void) {
 }
 #else
 /* Direct memory occupies [0,POOL_SIZE) of the memfd, flexible memory [POOL_SIZE,+FLEX_SPAN). */
+#ifdef __APPLE__
+/* macOS (T5): no MAP_NORESERVE / MAP_FIXED_NOREPLACE. Defining them 0 preserves
+ * semantics: the code validates that the fixed hint was honored (base != USER_MIN),
+ * so hint-not-honored remains a handled failure. */
+#ifndef MAP_NORESERVE
+#define MAP_NORESERVE 0
+#endif
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0
+#endif
+/* Darwin ignores a plain mmap hint even when the address is free, so "map exactly here or fail, never
+ * replace" is mach_vm_allocate(VM_FLAGS_FIXED): it refuses an occupied or guarded range. */
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+static void *map_noreplace(uintptr_t address, size_t size, int prot) {
+    mach_vm_address_t at=address;
+    if (mach_vm_allocate(mach_task_self(),&at,size,VM_FLAGS_FIXED)!=KERN_SUCCESS) return MAP_FAILED;
+    if (prot!=(PROT_READ|PROT_WRITE) && mprotect((void *)at,size,prot)) {
+        mach_vm_deallocate(mach_task_self(),at,size);
+        return MAP_FAILED;
+    }
+    return (void *)at;
+}
+/* [LOW_MIN, LOW_MAX) is a kernel placeholder (vm_region lists it, mach_vm_allocate refuses it) that mmap(MAP_FIXED)
+ * may still replace. Nothing else is ever placed there and low_next only moves forward, so MAP_FIXED cannot
+ * clobber a live mapping of ours. */
+static void *map_low(uintptr_t address, size_t size, int prot) {
+    return mmap((void *)address,size,prot,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0);
+}
+#else
+static void *map_noreplace(uintptr_t address, size_t size, int prot) {
+    return mmap((void *)address,size,prot,MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE|MAP_FIXED_NOREPLACE,-1,0);
+}
+static void *map_low(uintptr_t address, size_t size, int prot) {
+    void *p=map_noreplace(address,size,prot);
+    if (p!=MAP_FAILED && p!=(void *)address) { munmap(p,size); p=MAP_FAILED; } /* kernel without MAP_FIXED_NOREPLACE */
+    return p;
+}
+#endif
 static int pool(void) {
     if (pool_fd>=0) return 0;
     runtime_memory_reserve();
+#ifdef __APPLE__
+    /* macOS (T5): no memfd_create; an unlinked TMPDIR file has the same lifetime semantics. */
+    char tmpl[4200];
+    const char *tmp=getenv("TMPDIR");
+    snprintf(tmpl,sizeof(tmpl),"%s/osl-guest-memory.XXXXXX",tmp && *tmp ? tmp : "/tmp");
+    pool_fd=mkstemp(tmpl);
+    if (pool_fd>=0) {
+        unlink(tmpl); /* name disappears at once; the storage lives as long as pool_fd */
+        fcntl(pool_fd,F_SETFD,FD_CLOEXEC);
+    }
+#else
     pool_fd=memfd_create("osl-guest-memory", MFD_CLOEXEC);
+#endif
     if (pool_fd<0 || ftruncate(pool_fd,(off_t)(POOL_SIZE+FLEX_SPAN))) return -1;
     void *view=mmap(NULL,POOL_SIZE+FLEX_SPAN,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_NORESERVE,pool_fd,0);
     if (view==MAP_FAILED) return -1;
@@ -340,7 +401,7 @@ static int pool(void) {
 void runtime_memory_reserve(void) {
     static int reserved;
     if (reserved) return;
-    void *base=mmap((void *)USER_MIN,USER_MAX-USER_MIN,PROT_NONE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE|MAP_FIXED_NOREPLACE,-1,0);
+    void *base=map_noreplace(USER_MIN,USER_MAX-USER_MIN,PROT_NONE);
     if (base!=(void *)USER_MIN) {
         fprintf(stderr,"STOP: cannot reserve the PS4 address range %p-%p (%s)\n",(void *)USER_MIN,(void *)USER_MAX,
                 base==MAP_FAILED ? strerror(errno) : "the kernel placed it elsewhere");
@@ -364,7 +425,14 @@ static int host_protect(uintptr_t address, uint64_t size, int prot) {
     return in_user_range(address,size) ? mprotect((void *)address,size,prot) : -1;
 }
 static void host_discard(uint64_t phys, uint64_t size) {
+#ifdef __APPLE__
+    /* macOS (T5): F_PUNCHHOLE is best-effort; a failure only keeps stale pages cached. */
+    struct fpunchhole hole={.fp_flags=F_PUNCHHOLE,.reserved=0,.fp_offset=(off_t)phys,.fp_length=(off_t)size};
+    const int punched=fcntl(pool_fd,F_PUNCHHOLE,&hole);
+    (void)punched;
+#else
     fallocate(pool_fd,FALLOC_FL_PUNCH_HOLE|FALLOC_FL_KEEP_SIZE,(off_t)phys,(off_t)size);
+#endif
 }
 #endif
 /* Called before the GPU, audio or guest threads start, while a failure can still be reported. */
@@ -930,9 +998,8 @@ void *runtime_low_map(size_t size, int prot) {
     return p;
 #else
     void *p=MAP_FAILED;
-    while (low_next+size<=USER_MIN) {
-        p=mmap((void *)low_next,size,prot,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0);
-        if (p!=MAP_FAILED && p!=(void *)low_next) { munmap(p,size); p=MAP_FAILED; } /* kernel without MAP_FIXED_NOREPLACE */
+    while (low_next+size<=LOW_MAX) {
+        p=map_low(low_next,size,prot);
         low_next+=size+PAGE; /* unmapped gap catches overruns */
         if (p!=MAP_FAILED) break;
     }
@@ -1053,7 +1120,7 @@ int runtime_memory_region(uintptr_t address, uintptr_t *start, uintptr_t *end, i
     return found;
 }
 /* GPU page tracking: restrict host access, never beyond the guest's own protection. */
-void runtime_memory_gpu_protect(uintptr_t address, uint64_t size, int read, int write) {
+static void gpu_protect_apply(uintptr_t address, uint64_t size, int read, int write) {
     read_lock();
     for (size_t i=vma_index(address); i<vma_count && vmas[i].start<address+size; ++i) {
         if (vmas[i].kind==KIND_RESERVED) continue;
@@ -1065,6 +1132,57 @@ void runtime_memory_gpu_protect(uintptr_t address, uint64_t size, int read, int 
     }
     read_unlock();
 }
+#ifdef __APPLE__
+/* Apple Silicon hosts protect 16 KiB pages while the GPU tracks 4 KiB pages: a host page is restricted as far
+ * as its most restricted 4 KiB page (0 open, 1 no writes, 2 no access). The state of the four sub-pages is
+ * kept here, one byte per host page, in lazily allocated 1 GiB chunks. A write or read that faults on a host
+ * page restricted for a neighbour is resolved by the GPU layer for the whole host page (see page_manager.cpp). */
+#define GPU_HOST_PAGE 16384u
+#define GPU_CHUNK_SHIFT 30
+static uint8_t *gpu_state_chunks[1024];
+static pthread_mutex_t gpu_state_mutex=PTHREAD_MUTEX_INITIALIZER;
+static uint8_t *gpu_state_byte(uintptr_t address, int create) {
+    size_t chunk=address>>GPU_CHUNK_SHIFT;
+    if (chunk>=1024) return NULL;
+    if (!gpu_state_chunks[chunk]) {
+        if (!create) return NULL;
+        gpu_state_chunks[chunk]=calloc((size_t)1<<(GPU_CHUNK_SHIFT-14),1);
+        if (!gpu_state_chunks[chunk]) return NULL;
+    }
+    return &gpu_state_chunks[chunk][(address&(((uintptr_t)1<<GPU_CHUNK_SHIFT)-1))>>14];
+}
+static int gpu_host_page_state(uintptr_t page) {
+    const uint8_t *byte=gpu_state_byte(page,0);
+    int state=0;
+    for (int sub=0; byte && sub<4; ++sub) { int v=(*byte>>(sub*2))&3; if (v>state) state=v; }
+    return state;
+}
+void runtime_memory_gpu_protect(uintptr_t address, uint64_t size, int read, int write) {
+    const int state=read ? (write ? 0 : 1) : 2;
+    pthread_mutex_lock(&gpu_state_mutex);
+    for (uintptr_t a=address&~(uintptr_t)4095; a<address+size; a+=4096) {
+        uint8_t *byte=gpu_state_byte(a,state!=0);
+        if (!byte) continue;
+        const int shift=(int)((a>>12)&3)*2;
+        *byte=(uint8_t)((*byte&~(3u<<shift))|((unsigned)state<<shift));
+    }
+    const uintptr_t first=address&~(uintptr_t)(GPU_HOST_PAGE-1);
+    const uintptr_t last=(address+size+GPU_HOST_PAGE-1)&~(uintptr_t)(GPU_HOST_PAGE-1);
+    uintptr_t run=first;
+    int run_state=gpu_host_page_state(first);
+    for (uintptr_t page=first+GPU_HOST_PAGE; page<=last; page+=GPU_HOST_PAGE) {
+        const int next=page<last ? gpu_host_page_state(page) : -1;
+        if (next==run_state) continue;
+        gpu_protect_apply(run,page-run,run_state<2,run_state==0);
+        run=page; run_state=next;
+    }
+    pthread_mutex_unlock(&gpu_state_mutex);
+}
+#else
+void runtime_memory_gpu_protect(uintptr_t address, uint64_t size, int read, int write) {
+    gpu_protect_apply(address,size,read,write);
+}
+#endif
 /* Host view of a guest range, for the GPU backend: the range must be mapped. */
 int runtime_memory_is_mapped(uintptr_t address, uint64_t size) {
     const CachedRegion *c=cached_region(address);

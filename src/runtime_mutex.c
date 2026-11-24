@@ -140,7 +140,20 @@ static ABI int32_t mutex_timedlock(GuestMutex **mutex, uint32_t usec) {
     if (e) return e;
     struct timespec end;
     if (deadline_after(&end, usec)) return orbis_error(EINVAL);
+#ifdef __APPLE__
+    /* Darwin pthreads have no pthread_mutex_timedlock; poll with trylock until the deadline. */
+    for (;;) {
+        e = pthread_mutex_trylock(&(*mutex)->native);
+        if (e != EBUSY) break;
+        struct timespec now, pause = {0, 1000000}; /* 1 ms */
+        if (clock_gettime(CLOCK_REALTIME, &now)) { e = errno; break; }
+        if (now.tv_sec > end.tv_sec || (now.tv_sec == end.tv_sec && now.tv_nsec >= end.tv_nsec)) { e = ETIMEDOUT; break; }
+        nanosleep(&pause, NULL);
+    }
+    e = timed_error(e);
+#else
     e = timed_error(pthread_mutex_timedlock(&(*mutex)->native, &end));
+#endif
     if (!e) ++locks;
     return e;
 }

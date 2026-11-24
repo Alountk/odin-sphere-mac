@@ -35,20 +35,30 @@ inline void MakeBackground() {
 
 /// Hardware threads available to the process.
 inline unsigned Available() {
+#ifdef __APPLE__
+    // macOS has no sched_getaffinity; hardware_concurrency reports the cores we may run on.
+    return std::max(1u, std::thread::hardware_concurrency());
+#else
     cpu_set_t set;
     CPU_ZERO(&set);
     if (sched_getaffinity(0, sizeof(set), &set) == 0) {
         return std::max(1, CPU_COUNT(&set));
     }
     return std::max(1u, std::thread::hardware_concurrency());
+#endif
 }
 
 /// The calling thread only runs on otherwise idle cores (falls back to the lowest nice level).
 inline void MakeBackground() {
+#ifdef __APPLE__
+    // No SCHED_IDLE on Darwin: drop the calling thread's darwin nice value to the lowest (19).
+    setpriority(PRIO_DARWIN_THREAD, 0, 19);
+#else
     sched_param param{};
     if (sched_setscheduler(0, SCHED_IDLE, &param) != 0) {
         setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), 19);
     }
+#endif
 }
 #endif
 

@@ -20,25 +20,61 @@
 #include "isa_emulate.h"
 #include "lzcnt_compat.h"
 #include "text_glyphs.h"
+#include "osl_main_thread.h"
+#if defined(__x86_64__)
 #include <cpuid.h>
-#if !defined(__x86_64__) || !defined(__GNUC__)
-#error Odin Sphere Leifthrasir PC requires x86-64 GCC or Clang (including MinGW).
+#endif
+/* arm64 (D6): the Mac mini M2 Pro target — no CPUID header or x86-only code below is reached
+ * unguarded; the guest runs through static recompilation (T10), not native x86 execution. */
+#if (!defined(__x86_64__) && !defined(__aarch64__)) || !defined(__GNUC__)
+#error Odin Sphere Leifthrasir PC requires x86-64 or arm64 GCC or Clang (including MinGW).
 #endif
 #ifdef _WIN32
 #include <windows.h>
 #include <signal.h>
 #else
 #include <sys/mman.h>
-#include <malloc.h>
+#ifndef __APPLE__
+#include <malloc.h> /* mallopt tuning below is glibc-only */
+#endif
 #include <unistd.h>
 #include <signal.h>
+#ifdef __APPLE__
+#include <sys/ucontext.h> /* types only; Darwin's <ucontext.h> demands _XOPEN_SOURCE */
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+#include <pthread.h>
+#else
 #include <ucontext.h>
+#endif
 #include <fcntl.h>
 #include <dlfcn.h>
 #include <execinfo.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <sys/utsname.h>
+#endif
+
+#ifdef __APPLE__
+/* Darwin has no gettid(2); the Mach thread port stands in (cf. gpu/shim/osl_darwin_compat.h). */
+static inline pid_t gettid(void) { return (pid_t)pthread_mach_thread_np(pthread_self()); }
+/* mach/vm_param.h defines round_page as a macro; the static helper below needs the name. */
+#undef round_page
+/* Darwin's mcontext is a pointer to __darwin_mcontext64; registers live in __ss. */
+#if defined(__x86_64__)
+#define OSL_UC_RIP(uc) ((uc)->uc_mcontext->__ss.__rip)
+#define OSL_UC_RBP(uc) ((uc)->uc_mcontext->__ss.__rbp)
+#define OSL_UC_RDI(uc) ((uc)->uc_mcontext->__ss.__rdi)
+#else
+/* arm64 (D6): pc, frame pointer (x29) and first arg (x0); crash-report diagnostics only. */
+#define OSL_UC_RIP(uc) ((uc)->uc_mcontext->__ss.__pc)
+#define OSL_UC_RBP(uc) ((uc)->uc_mcontext->__ss.__x[29])
+#define OSL_UC_RDI(uc) ((uc)->uc_mcontext->__ss.__x[0])
+#endif
+#else
+#define OSL_UC_RIP(uc) ((uc)->uc_mcontext.gregs[REG_RIP])
+#define OSL_UC_RBP(uc) ((uc)->uc_mcontext.gregs[REG_RBP])
+#define OSL_UC_RDI(uc) ((uc)->uc_mcontext.gregs[REG_RDI])
 #endif
 
 typedef struct { uint64_t address, size, flags; } Segment;
@@ -91,6 +127,7 @@ static void log_host(void) {
     if (!uname(&host))
         snprintf(os, sizeof(os), "%s %s%s%s", host.sysname, host.release, distribution[0] ? ", " : "", distribution);
 #endif
+#if defined(__x86_64__)
     unsigned brand[12] = {0};
     if (__get_cpuid_max(0x80000000u, NULL) >= 0x80000004u) {
         for (unsigned leaf = 0; leaf < 3; ++leaf)
@@ -99,6 +136,10 @@ static void log_host(void) {
         while (*name == ' ') ++name;
         if (*name) snprintf(cpu, sizeof(cpu), "%.48s", name);
     }
+#else
+    /* arm64 (D6): no CPUID brand leaves — name the architecture instead. */
+    snprintf(cpu, sizeof(cpu), "arm64 host");
+#endif
     snprintf(host_os, sizeof(host_os), "%s", os);
     printf("[run] Odin Sphere Leifthrasir PC %s, %s\n[run] CPU %s\n", OSL_VERSION_STRING, os, cpu);
 }
@@ -158,7 +199,7 @@ static ABI __attribute__((noreturn)) void unresolved(uint32_t id, uintptr_t argu
     uintptr_t caller=(uintptr_t)__builtin_return_address(0)-(uintptr_t)image;
     for (uint64_t m=0;m<module_count;++m)
         if (caller>=modules[m].base && caller-modules[m].base<modules[m].size)
-            printf("Caller in linked module %" PRIu64 " (%s): +0x%" PRIxPTR "\n",m,m==0 ? "libc.prx" : "system module",caller-modules[m].base);
+            printf("Caller in linked module %" PRIu64 " (%s): +0x%" PRIxPTR "\n",m,m==0 ? "libc.prx" : "system module",(uintptr_t)(caller-modules[m].base));
     runtime_report();
     puts(entered_game ? "Original guest entry instructions executed; game initialization is incomplete." :
                         "Native libc initialization is incomplete; game entry has not run.");
@@ -168,18 +209,44 @@ static ABI __attribute__((noreturn)) void unresolved(uint32_t id, uintptr_t argu
 #ifndef _WIN32
 /* enter_on_stack(entry, arg0, arg1, stack_top): call entry(arg0,arg1) on a new stack. */
 void enter_on_stack(void *entry, void *arg0, void *arg1, void *top);
+#if defined(__aarch64__)
+#include "recomp_host.h"
+#endif
+#if defined(__x86_64__)
+#if defined(__APPLE__)
+/* Mach-O: C symbols carry a leading underscore. */
+__asm__(".text\n.globl _enter_on_stack\n_enter_on_stack:\n"
+        " push %rbp\n mov %rsp,%rbp\n and $-16,%rcx\n mov %rcx,%rsp\n"
+        " mov %rdi,%rax\n mov %rsi,%rdi\n mov %rdx,%rsi\n call *%rax\n"
+        " mov %rbp,%rsp\n pop %rbp\n ret\n");
+#else
 __asm__(".text\n.globl enter_on_stack\nenter_on_stack:\n"
         " push %rbp\n mov %rsp,%rbp\n and $-16,%rcx\n mov %rcx,%rsp\n"
         " mov %rdi,%rax\n mov %rsi,%rdi\n mov %rdx,%rsi\n call *%rax\n"
         " mov %rbp,%rsp\n pop %rbp\n ret\n");
 #endif
+#else
+/* arm64 (T5/T10): this trampoline re-enters x86 guest code on a fresh stack; the recompiled
+ * guest gets its entry through the recomp runtime instead. Fail fast if reached before then. */
+void enter_on_stack(void *entry, void *arg0, void *arg1, void *top) {
+    (void)entry; (void)arg0; (void)arg1; (void)top;
+    fputs("STOP: enter_on_stack is x86-only; arm64 enters the guest via static recompilation (T10)\n", stderr);
+    _exit(70);
+}
+#endif
+#endif
 static ABI void guest_exit(void) { puts("Runtime: process finalizer callback reached"); }
 static void log_cpu(void) {
+#if defined(__x86_64__)
     char sets[96];
     const IsaHostFeatures host=isa_host_features();
     if (isa_present_sets(host,sets,sizeof(sets))) printf("CPU: native %s\n",sets);
     if (isa_missing_sets(host,1,sets,sizeof(sets))) printf("CPU: handled in software: %s\n",sets);
     if (isa_missing_sets(host,0,sets,sizeof(sets))) printf("CPU: missing %s, which cannot be emulated\n",sets);
+#else
+    /* arm64 (D6): x86 host feature bits do not apply — the guest runs via static recompilation. */
+    printf("CPU: arm64 host, guest code via static recompilation\n");
+#endif
 }
 /* An OslGraphicsCheck for the processor, which runs the game's PS4 (Jaguar) code directly. */
 static int cpu_usable(char *cause, size_t cause_size, char *advice, size_t advice_size) {
@@ -199,12 +266,14 @@ static int lzcnt_forced(void) {
     return value && value[0] && value[0]!='0';
 }
 /* The first emulated instruction, then a running count every 2^22. */
+#if !defined(__aarch64__) /* arm64 (D6): only the x86 SIGILL ISA-emulation path calls this. */
 static void note_isa_emulated(uint64_t offset) {
     static long long count;
     const long long n=__atomic_add_fetch(&count,1,__ATOMIC_RELAXED);
     if (n==1) printf("ISA: first MOVBE/BMI1 instruction emulated at guest offset 0x%" PRIx64 "\n",offset);
     else if (!(n&((1<<22)-1))) printf("ISA: %lld emulated instructions, latest at guest offset 0x%" PRIx64 "\n",n,offset);
 }
+#endif
 #ifdef _WIN32
 static void describe_address(char *out, size_t size, uintptr_t address) {
     HMODULE module=NULL;
@@ -515,7 +584,12 @@ static unsigned install_cheats(const char *settings_file, int known_build, const
 static void fault(int sig, siginfo_t *info, void *context) {
     /* GPU page tracking (write-protected guest pages) is resolved first, except during a speculative
      * read (see vectored_fault). */
+    #ifdef __APPLE__
+    /* Darwin reports a protection fault on a mapped page as SIGBUS. */
+    if (gpu_enabled && (sig == SIGSEGV || sig == SIGBUS) && !runtime_fault_recover && oslgpu_handle_fault(context, info->si_addr)) return;
+#else
     if (gpu_enabled && sig == SIGSEGV && !runtime_fault_recover && oslgpu_handle_fault(context, info->si_addr)) return;
+#endif
     /* A speculative guest memory read (runtime_memory.c) failed: resume its recovery point. */
     if ((sig == SIGSEGV || sig == SIGBUS) && runtime_fault_recover) {
         sigjmp_buf *recover = runtime_fault_recover;
@@ -527,25 +601,47 @@ static void fault(int sig, siginfo_t *info, void *context) {
         siglongjmp(*recover, 1);
     }
     if (sig == SIGILL) {
-        static const int order[16] = {REG_RAX, REG_RCX, REG_RDX, REG_RBX, REG_RSP, REG_RBP, REG_RSI, REG_RDI,
-                                      REG_R8, REG_R9, REG_R10, REG_R11, REG_R12, REG_R13, REG_R14, REG_R15};
+#if defined(__aarch64__)
+        /* arm64 (T5/T10): the ISA emulator decodes x86 registers out of the host signal context,
+         * which the native arm64 build does not carry; a SIGILL here is a real fault and falls
+         * through to the crash report below. */
+#else
         ucontext_t *state = context;
         uint64_t gpr[16];
+#ifdef __APPLE__
+        /* Darwin: mcontext is a pointer; GPRs live in __ss in x86 encoding order (matches order[] below). */
+        struct __darwin_x86_thread_state64 *ss = &state->uc_mcontext->__ss;
+        uint64_t *slot[16] = {&ss->__rax, &ss->__rcx, &ss->__rdx, &ss->__rbx, &ss->__rsp, &ss->__rbp,
+                              &ss->__rsi, &ss->__rdi, &ss->__r8,  &ss->__r9,  &ss->__r10, &ss->__r11,
+                              &ss->__r12, &ss->__r13, &ss->__r14, &ss->__r15};
+        for (int i = 0; i < 16; ++i) gpr[i] = *slot[i];
+        uint64_t at = (uint64_t)ss->__rip, flags = (uint64_t)ss->__rflags;
+#else
+        static const int order[16] = {REG_RAX, REG_RCX, REG_RDX, REG_RBX, REG_RSP, REG_RBP, REG_RSI, REG_RDI,
+                                      REG_R8, REG_R9, REG_R10, REG_R11, REG_R12, REG_R13, REG_R14, REG_R15};
         for (int i = 0; i < 16; ++i) gpr[i] = (uint64_t)state->uc_mcontext.gregs[order[i]];
         uint64_t at = (uint64_t)state->uc_mcontext.gregs[REG_RIP], flags = (uint64_t)state->uc_mcontext.gregs[REG_EFL];
+#endif
         size_t length = at - (uintptr_t)image < 0x20000000 ? isa_emulate((const uint8_t *)(uintptr_t)at, at, gpr, &flags) : 0;
         if (length) {
             note_isa_emulated(at - (uintptr_t)image);
+#ifdef __APPLE__
+            for (int i = 0; i < 16; ++i) *slot[i] = gpr[i];
+            ss->__rflags = flags;
+            ss->__rip = at + length;
+#else
             for (int i = 0; i < 16; ++i) state->uc_mcontext.gregs[order[i]] = (greg_t)gpr[i];
             state->uc_mcontext.gregs[REG_EFL] = (greg_t)flags;
             state->uc_mcontext.gregs[REG_RIP] = (greg_t)(at + length);
+#endif
             return;
         }
+#endif /* !__aarch64__ */
     }
     runtime_log_mark_crash();
     /* The process is terminating: dladdr/snprintf are acceptable here. */
     ucontext_t *uc = context;
-    uintptr_t rip = (uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
+    uintptr_t rip = (uintptr_t)OSL_UC_RIP(uc);
     char line[512], location[384] = "unknown";
     Dl_info where;
     if (rip - (uintptr_t)image < 0x10000000)
@@ -555,7 +651,11 @@ static void fault(int sig, siginfo_t *info, void *context) {
                  (unsigned long)(rip - (uintptr_t)where.dli_fbase), where.dli_sname ? where.dli_sname : "?");
     static char header[4096];
     CrashReport crash = {0};
+#ifdef __APPLE__
+    crash.event = "macOS fatal signal";
+#else
     crash.event = "Linux fatal signal";
+#endif
     crash.version = OSL_VERSION_STRING;
     crash.game_build = crash_game_build;
     crash.uptime_ms = monotonic_ms() - start_ms;
@@ -604,18 +704,26 @@ static void write_hex(char *out, uint64_t v) {
 }
 static void dump_frames(ucontext_t *uc) {
     char line[] = "  tid=0000000000000000 rip=0000000000000000 image-relative=0000000000000000 host-relative=0000000000000000\n";
-    uintptr_t rip=(uintptr_t)uc->uc_mcontext.gregs[REG_RIP], rbp=(uintptr_t)uc->uc_mcontext.gregs[REG_RBP];
+    uintptr_t rip=(uintptr_t)OSL_UC_RIP(uc), rbp=(uintptr_t)OSL_UC_RBP(uc);
     uint64_t tid=(uint64_t)gettid();
     /* First argument register: the lock address when a thread waits on a futex. */
     char arg[]="  tid=0000000000000000 rdi=0000000000000000\n";
-    write_hex(arg+6,tid); write_hex(arg+27,(uint64_t)uc->uc_mcontext.gregs[REG_RDI]);
+    write_hex(arg+6,tid); write_hex(arg+27,(uint64_t)OSL_UC_RDI(uc));
     { ssize_t written_=write(2,arg,sizeof(arg)-1); (void)written_; }
     for (int depth=0; depth<24; ++depth) {
         write_hex(line+6,tid); write_hex(line+27,rip); write_hex(line+59,rip-(uintptr_t)image); write_hex(line+90,rip-exe_base);
         { ssize_t written_=write(2,line,sizeof(line)-1); (void)written_; }
         uintptr_t frame[2];
+#ifdef __APPLE__
+        /* mach_vm_read_overwrite cannot fault on bad addresses: same contract as process_vm_readv. */
+        mach_vm_size_t got = 0;
+        if (!rbp || mach_vm_read_overwrite(mach_task_self(), (mach_vm_address_t)rbp, sizeof(frame),
+                                           (mach_vm_address_t)(uintptr_t)frame, &got) != KERN_SUCCESS ||
+            got != sizeof(frame)) break;
+#else
         struct iovec local={frame,sizeof(frame)}, remote={(void *)rbp,sizeof(frame)};
         if (!rbp || process_vm_readv(getpid(),&local,1,&remote,1,0)!=(ssize_t)sizeof(frame)) break;
+#endif
         if (frame[0]<=rbp) break;
         rbp=frame[0]; rip=frame[1];
     }
@@ -627,6 +735,8 @@ static void watchdog(int sig, siginfo_t *info, void *context) {
     const char head[]="STOP: watchdog timeout; thread stacks:\n";
     { ssize_t written_=write(2,head,sizeof(head)-1); (void)written_; }
     dump_frames(context);
+#ifdef __linux__
+    /* macOS: cross-thread dump via task_threads() is a later refinement. */
     int dir=open("/proc/self/task",O_RDONLY|O_DIRECTORY);
     char buffer[4096];
     long n;
@@ -638,6 +748,7 @@ static void watchdog(int sig, siginfo_t *info, void *context) {
             if (tid>0 && tid!=self) { syscall(SYS_tgkill,getpid(),tid,SIGUSR2); usleep(20000); }
             at+=d->reclen;
         }
+#endif /* __linux__ */
     usleep(100000);
     runtime_log_flush();
     _exit(128 + sig);
@@ -744,7 +855,36 @@ static const char *command_line(int argc, char **argv) {
     return line;
 #endif
 }
+#ifdef __APPLE__
+static void run_launcher_job(void *arg) {
+    struct { const OslLauncherConfig *config; OslLauncherResult result; } *job=arg;
+    job->result=osl_launcher_run(job->config);
+}
+/* The real main is below: on macOS the loader and the guest run on a worker thread so that the
+ * process main thread can host the launcher and the window (Cocoa requires it). */
+static int osl_loader_main(int argc, char **argv);
+typedef struct { int argc; char **argv; } LoaderArgs;
+static void *loader_thread_main(void *arg) {
+    LoaderArgs *a=arg;
+    exit(osl_loader_main(a->argc,a->argv));
+    return NULL;
+}
 int main(int argc, char **argv) {
+    static LoaderArgs args;
+    args.argc=argc; args.argv=argv;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    /* Recompiled guest code nests host C++ frames with guest recursion (known gap 4): a big stack, lazily committed. */
+    pthread_attr_setstacksize(&attr,(size_t)1<<30);
+    pthread_t worker;
+    if (pthread_create(&worker,&attr,loader_thread_main,&args)) { fputs("cannot start the loader thread\n",stderr); return 1; }
+    osl_main_thread_serve();
+    return 0;
+}
+static int osl_loader_main(int argc, char **argv) {
+#else
+int main(int argc, char **argv) {
+#endif
     start_ms = monotonic_ms();
     setvbuf(stdout, NULL, _IONBF, 0);
     /* tools\build.ps1: the launcher's boot image builder on a prepared game folder, without starting anything. */
@@ -785,12 +925,14 @@ int main(int argc, char **argv) {
         else printf("Game files: ready\n");
         return 0;
     }
-#ifndef _WIN32
+#if defined(__linux__)
     /* Keep host heap objects handed to the guest (thread handles, TLS) in the
        non-PIE brk heap, i.e. below 1 TiB: the guest packs pointers into 40 bits. */
     mallopt(M_ARENA_MAX,1);
     mallopt(M_MMAP_THRESHOLD,32*1024*1024);
 #endif
+    /* macOS (T5): mallopt is glibc-only; Darwin's allocator keeps small objects in the
+       default zone, so the guest-pointer packing constraint needs a dedicated zone later. */
     /* The PS4 user range must stay free of host allocations (GPU driver, heaps). */
     runtime_memory_reserve();
 #ifdef _WIN32
@@ -854,7 +996,14 @@ int main(int argc, char **argv) {
     if (!cpu_only && !check_imports) {
         renderer_settings_file=settings_file;
         OslLauncherConfig launcher={app0,paths.image_dir,user_dir,settings_file,log_folder,skip_launcher,force_launcher,system_usable,log_path[0] ? log_path : NULL};
+#ifdef __APPLE__
+        /* Cocoa: the launcher's SDL window must live on the process main thread (osl_main_thread.h). */
+        struct { const OslLauncherConfig *config; OslLauncherResult result; } launch={&launcher,OSL_LAUNCHER_QUIT};
+        osl_main_thread_call(run_launcher_job,&launch);
+        OslLauncherResult launched=launch.result;
+#else
         OslLauncherResult launched=osl_launcher_run(&launcher);
+#endif
         runtime_log_set_detailed(osl_detailed_logging(settings_file));
         if (launched==OSL_LAUNCHER_QUIT) { runtime_log_mark_clean_exit(); exit(0); }
         if (launched==OSL_LAUNCHER_BLOCKED) exit(1);
@@ -1159,6 +1308,17 @@ int main(int argc, char **argv) {
     }
     if (!executable_entry) fail("entry is not executable");
     printf("Mapped %" PRIu64 " bytes, %" PRIu64 " segments; applied %" PRIu64 " relocations\n", size, ns, nr);
+#ifndef _WIN32
+    /* The guest main thread runs on a stack below 1 TiB like PS4 stacks. Allocated before the
+       module initializers so the arm64 recompiled path can run them on it too (T10). */
+    enum { MAIN_STACK=8*1024*1024 };
+    unsigned char *stack=runtime_low_map(MAIN_STACK,PROT_READ|PROT_WRITE);
+    if (!stack) fail("cannot allocate guest main stack");
+#endif
+#if defined(__aarch64__)
+    recomp_prepare(image, size);
+    for (uint64_t m=0;m<module_count;++m) recomp_register_module((unsigned)m,image+modules[m].base,modules[m].size);
+#endif
     if (native_libc) {
         for (uint64_t m=0;m<module_count;++m) {
             int init_executable=0;
@@ -1174,8 +1334,12 @@ int main(int argc, char **argv) {
         /* Dependencies start in link order (libc first), as the PS4 dynamic linker does. */
         for (uint64_t m=0;m<module_count;++m) {
             printf("Starting linked module %" PRIu64 " at image offset 0x%" PRIx64 "; native bindings=%" PRIu64 "\n",m,modules[m].init,nb);
+#if defined(__aarch64__)
+            int result=recomp_module_init(image,modules[m].init,stack+MAIN_STACK-64);
+#else
             typedef int (ABI *ModuleInit)(uint64_t,void *,void *);
             int result=((ModuleInit)(image+modules[m].init))(0,NULL,NULL);
+#endif
             printf("Module %" PRIu64 " initializer returned %d\n",m,result);
             if (result) fail("module initializer failed");
         }
@@ -1187,11 +1351,14 @@ int main(int argc, char **argv) {
     typedef void (ABI *Entry)(void *, void (ABI *)(void));
     ((Entry)(image + entry))(&params, guest_exit);
 #else
-    /* The guest main thread runs on a stack below 1 TiB like PS4 stacks. */
-    enum { MAIN_STACK=8*1024*1024 };
-    unsigned char *stack=runtime_low_map(MAIN_STACK,PROT_READ|PROT_WRITE);
-    if (!stack) fail("cannot allocate guest main stack");
+#if defined(__aarch64__)
+    recomp_enter_guest(image, entry, &params, (void (*)(void))guest_exit, stack+MAIN_STACK-64);
+#else
     enter_on_stack(image+entry,&params,(void *)guest_exit,stack+MAIN_STACK-64);
 #endif
+#endif
     fail("entry unexpectedly returned");
+#ifdef __APPLE__
+    return 1;
+#endif
 }

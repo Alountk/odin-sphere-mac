@@ -7,6 +7,9 @@
  * the same 9-byte instruction with another displacement. */
 #define _GNU_SOURCE
 #include "runtime.h"
+#if defined(__aarch64__) && !defined(_WIN32)
+#include "recomp_host.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,7 +23,9 @@
 #else
 #include <sys/syscall.h>
 #include <sys/mman.h>
+#ifdef __linux__
 #include <asm/prctl.h>
+#endif
 #endif
 #define ERR(n) ((int32_t)(UINT32_C(0x80020000)|(n)))
 #define ATTR_MAGIC UINT32_C(0x41545452)
@@ -117,9 +122,18 @@ static void set_gs(void *base) {
 }
 #define tls_block_alloc(size) _aligned_malloc(size,64)
 #else
+#ifdef __APPLE__
+/* macOS: %gs/%fs belong to the host on Darwin (arm64 has no segment registers at all). The guest runs as
+ * statically recompiled code whose fs:/gs: operands add Ctx::tls_base, so "setting GS" is recording the
+ * TCB per host thread; the recomp bridge copies it into each guest Ctx (runtime_guest_tls_base). */
+static __thread uintptr_t guest_tls_base;
+static void set_gs(void *base) { guest_tls_base=(uintptr_t)base; }
+uintptr_t runtime_guest_tls_base(void) { return guest_tls_base; }
+#else
 static void set_gs(void *base) {
     if (syscall(SYS_arch_prctl,ARCH_SET_GS,(unsigned long)base)) { perror("STOP: arch_prctl(ARCH_SET_GS)"); exit(21); }
 }
+#endif
 #define tls_block_alloc(size) aligned_alloc(64,size)
 #endif
 /* Build TCB/static TLS for the calling host thread and point GS at it. */
@@ -296,7 +310,12 @@ static ABI int32_t attr_set_guard(ThreadAttr **slot,uint64_t size) {
 static void set_host_name(const char *name) {
     char host[16]={0};
     memcpy(host,name,strnlen(name,sizeof(host)-1));
+#ifdef __APPLE__
+    /* Darwin's pthread_setname_np names the calling thread and takes no thread argument. */
+    pthread_setname_np(host);
+#else
     pthread_setname_np(pthread_self(),host);
+#endif
 #ifdef _WIN32
     /* winpthreads keeps its own name: the full one for debuggers, profilers and crash dumps. */
     wchar_t wide[64]={0};
@@ -369,7 +388,14 @@ static void *host_start(void *p) {
     GuestThread *t=p;
     attach(t);
     set_host_name(t->name);
+#if defined(__aarch64__) && !defined(_WIN32)
+    /* Recompiled guest: the pthread keeps its own host stack; the PS4 stack only carries the guest's rsp. */
+    if (!t->stack) { fputs("STOP: guest thread without a guest stack\n",stderr); exit(21); }
+    if (!exit_setjmp(t)) t->result=(void *)(uintptr_t)recomp_call_guest_function((void *)t->entry,(uint64_t)(uintptr_t)t->argument,
+                                                                                 (unsigned char *)t->stack+t->stack_size);
+#else
     if (!exit_setjmp(t)) t->result=t->entry(t->argument);
+#endif
     runtime_thread_keys_cleanup();
     pthread_mutex_lock(&lock); t->finished=1; ++exited;
 #ifndef _WIN32
@@ -400,9 +426,17 @@ static int32_t create(GuestThread **out,ThreadAttr **attr_slot,GuestEntry entry,
 #else
     reap_detached();
     stack_bytes=(stack_bytes+16383)&~(size_t)16383;
+#if defined(__aarch64__)
+    /* Recompiled guest (macOS): host C++ frames nest with guest calls, so the pthread gets its own large lazily
+     * committed host stack; t->stack stays the guest-visible PS4 stack. */
+    t->stack=runtime_stack_acquire(stack_bytes);
+    if (t->stack) t->stack_size=stack_bytes;
+    pthread_attr_setstacksize(&host,(size_t)256<<20);
+#else
     t->stack=runtime_stack_acquire(stack_bytes);
     if (t->stack) { t->stack_size=stack_bytes; pthread_attr_setstack(&host,t->stack,stack_bytes); }
     else pthread_attr_setstacksize(&host,stack_bytes);
+#endif
 #endif
     publish(t);
     /* Publish the handle before the thread can run and inspect itself. */

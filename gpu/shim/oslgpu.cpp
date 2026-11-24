@@ -13,6 +13,9 @@
 #include <boost/asio/io_context.hpp>
 #include "common/polyfill_thread.h"
 #include "osl_copy_pool.h"
+#ifdef __APPLE__
+#include "../../src/osl_main_thread.h"
+#endif
 #include "osl_overlay.h"
 #include "osl_png.h"
 #include "osl_renderer.h"
@@ -191,6 +194,13 @@ std::condition_variable g_window_cv;
 bool g_window_ready;
 } // namespace
 
+#ifdef __APPLE__
+template <class Body>
+static void RunOnMainThread(const Body& body) {
+    osl_main_thread_call([](void* b) { (*static_cast<const Body*>(b))(); }, const_cast<Body*>(&body));
+}
+#endif
+
 extern "C" int oslgpu_available(void) {
     return 1;
 }
@@ -227,7 +237,7 @@ extern "C" int oslgpu_init(const OslGpuConfig* config) {
     Core::Emulator::FillElfInfo(*config);
     const std::string title = config->title ? config->title : "Odin Sphere Leifthrasir";
     const s32 width = config->width, height = config->height;
-    g_window_thread = std::thread([title, width, height] {
+    const auto window_body = [title, width, height] {
         Common::SetCurrentThreadName("osl:window");
         auto* window = new Frontend::WindowSDL(width, height, title.c_str(),
                                                Frontend::GraphicsApiFor(OslRenderer::Active()));
@@ -242,7 +252,15 @@ extern "C" int oslgpu_init(const OslGpuConfig* config) {
         }
         LOG_INFO(Frontend, "Window closed by user");
         runtime_exit_clean();
+    };
+#ifdef __APPLE__
+    // Cocoa: the window and its event loop belong on the process main thread; this host thread just waits there.
+    g_window_thread = std::thread([window_body] {
+        RunOnMainThread(window_body);
     });
+#else
+    g_window_thread = std::thread(window_body);
+#endif
     g_window_thread.detach();
     {
         std::unique_lock lock{g_window_mutex};

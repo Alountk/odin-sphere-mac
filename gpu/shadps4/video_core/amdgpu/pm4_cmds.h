@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstring>
+#include <type_traits>
 #include "common/assert.h"
 #include "common/bit_field.h"
 #include "common/types.h"
@@ -761,7 +762,13 @@ struct PM4CmdWriteData {
 
     template <typename T>
     T Address() const {
-        return reinterpret_cast<T>(addr64);
+        if constexpr (std::is_pointer_v<T>) {
+            return reinterpret_cast<T>(addr64);
+        } else {
+            // On macOS uint64_t and VAddr spell differently (unsigned long long vs unsigned long),
+            // and a reinterpret_cast between distinct integer types is ill-formed: cast instead.
+            return static_cast<T>(addr64);
+        }
     }
 };
 

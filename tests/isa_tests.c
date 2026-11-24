@@ -1,6 +1,18 @@
 #include "isa_emulate.h"
 #include "lzcnt_compat.h"
+#if defined(__x86_64__) || defined(__i386__)
 #include <cpuid.h>
+#else
+/* arm64 (D6): <cpuid.h> is x86-only; these are its exact bit constants (leaf/word noted), used purely as
+ * synthetic feature masks in the arch-independent decode tests and host_sets below. */
+#define bit_SSE4_1 0x00080000u /* leaf 1 ECX[19] */
+#define bit_SSE4_2 0x00100000u /* leaf 1 ECX[20] */
+#define bit_MOVBE  0x00400000u /* leaf 1 ECX[22] */
+#define bit_POPCNT 0x00800000u /* leaf 1 ECX[23] */
+#define bit_AVX    0x10000000u /* leaf 1 ECX[28] */
+#define bit_BMI    0x00000008u /* leaf 7 EBX[3] */
+#define bit_LZCNT  0x02000000u /* ext leaf 0x80000001 ECX[5] */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -349,6 +361,7 @@ static void host_sets(void) {
     CHECK(text[0] != 0 && text[0] != ' ');
 }
 
+#if defined(__x86_64__) || defined(__i386__)
 enum { PROBE_PAGE = 4096, PROBE_RSP = 4, PROBE_FLAGS = 11 };
 
 uint64_t osl_probe_in[16], osl_probe_out[16];
@@ -381,12 +394,14 @@ static uint64_t leading_zeros(uint64_t value, unsigned bits) {
     if (bits < 64) value &= (1ull << bits) - 1;
     return value ? (uint64_t)__builtin_clzll(value) - (64 - bits) : bits;
 }
+#endif /* __x86_64__ || __i386__: x86 probe runner */
 
 static IsaHostFeatures host;
 static int host_has_lzcnt(void) { return (host.ext1_ecx & bit_LZCNT) != 0; }
 static int host_has_movbe(void) { return (host.leaf1_ecx & bit_MOVBE) != 0; }
 static int host_has_bmi1(void) { return (host.leaf7_ebx & bit_BMI) != 0; }
 
+#if defined(__x86_64__) || defined(__i386__)
 /* pushfq; pop r11; ret: the registers come back through osl_probe_out, the flags in r11. */
 static const uint8_t probe_epilogue[] = {0x9c, 0x41, 0x5b, 0xc3};
 
@@ -792,6 +807,17 @@ static void differential_bmi1(void) {
                     }
     printf("BMI1 differential: %u cases agree with the hardware\n", compared);
 }
+#else
+/* arm64 (D6): the cases above run x86 code on the host and gate on CPUID feature bits, so they cannot run here.
+ * Honest degradation: each is skipped with a printed note; the byte-decode and emulation tests still run. */
+static void rewritten_register_forms(void) { puts("rewritten_register_forms: skipped: CPUID is x86-only"); }
+static void rewritten_memory_forms(void) { puts("rewritten_memory_forms: skipped: CPUID is x86-only"); }
+static void rewritten_game_forms(void) { puts("rewritten_game_forms: skipped: CPUID is x86-only"); }
+static void rewritten_game_ranges(void) { puts("rewritten_game_ranges: skipped: CPUID is x86-only"); }
+static void rewritten_pair(void) { puts("rewritten_pair: skipped: CPUID is x86-only"); }
+static void differential_movbe(void) { puts("differential_movbe: skipped: CPUID is x86-only"); }
+static void differential_bmi1(void) { puts("differential_bmi1: skipped: CPUID is x86-only"); }
+#endif /* __x86_64__ || __i386__ */
 
 static int count_lzcnt_bytes(const uint8_t *image, uint64_t size) {
     int count = 0;

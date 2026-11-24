@@ -110,6 +110,17 @@ set_source_files_properties(shim/imgui_impl_gles3.cpp PROPERTIES
 target_compile_options(oslgpu PRIVATE -Wno-deprecated-declarations -Wno-missing-field-initializers)
 target_link_libraries(oslgpu PUBLIC Vulkan::Headers Vulkan::Vulkan fmt::fmt Boost::headers magic_enum tsl::robin_map
     VulkanMemoryAllocator PkgConfig::XXHASH SDL3::SDL3 PNG::PNG miniz Zydis::Zydis sirit osl_keys)
+# Homebrew's zydis package exports INTERFACE_LINK_LIBRARIES "Zycore" as a bare name (there is
+# no Zycore:: target), so CMake passes -lZycore without a search directory. Give the link line
+# the Zydis library's own directory so the bare name resolves next to it.
+get_target_property(OSL_ZYDIS_LIB Zydis::Zydis IMPORTED_LOCATION_RELEASE)
+if (NOT OSL_ZYDIS_LIB)
+    get_target_property(OSL_ZYDIS_LIB Zydis::Zydis IMPORTED_LOCATION)
+endif()
+if (OSL_ZYDIS_LIB)
+    get_filename_component(OSL_ZYDIS_DIR "${OSL_ZYDIS_LIB}" DIRECTORY)
+    target_link_directories(oslgpu PUBLIC "${OSL_ZYDIS_DIR}")
+endif()
 if (WIN32)
     # NOMINMAX/WIN32_LEAN_AND_MEAN keep <windows.h> out of the way of std::min/max and the Vulkan/SDL headers.
     target_compile_definitions(oslgpu PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)

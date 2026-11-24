@@ -18,7 +18,12 @@ inline constexpr char kGameTitle[] = "Odin Sphere Leifthrasir";
 inline constexpr char kPortRepository[] = "github.com/saulob/odin-sphere-leifthrasir-pc";
 inline constexpr char kAuthorUrl[] = "https://github.com/saulob";
 inline constexpr char kSponsorUrl[] = "https://github.com/sponsors/saulob";
+#ifdef __APPLE__
+// The macOS port has its own tracker: its problems are not the upstream author's.
+inline constexpr char kIssuesUrl[] = "https://github.com/Alountk/odin-sphere-mac/issues";
+#else
 inline constexpr char kIssuesUrl[] = "https://github.com/saulob/odin-sphere-leifthrasir-pc/issues";
+#endif
 
 // The bug report service (server/odin-bug-reports). OSL_BUG_REPORT_URL overrides it for one run.
 inline constexpr char kBugReportServiceUrl[] = "https://odin-sphere-bug-reports.saulobenigno.workers.dev";

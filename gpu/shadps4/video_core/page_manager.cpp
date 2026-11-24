@@ -120,15 +120,31 @@ struct PageManager::Impl {
         if (is_gpu_thread) {
             OslStats::gpu_signal_faults.fetch_add(1, std::memory_order_relaxed);
         }
-        if (Common::IsWriteError(context)) {
-            OslStats::Timer timer{OslStats::t_write_faults};
-            return rasterizer->OnWriteFault(addr, size, is_gpu_thread);
-        } else {
+        const bool write = Common::IsWriteError(context);
+        const auto resolve = [&](VAddr at, u64 at_size) {
+            if (write) {
+                OslStats::Timer timer{OslStats::t_write_faults};
+                return rasterizer->OnWriteFault(at, at_size, is_gpu_thread);
+            }
             OslStats::read_faults.fetch_add(1, std::memory_order_relaxed);
             OslStats::Timer timer{OslStats::t_read_faults};
-            return rasterizer->ReadMemory(addr, size, is_gpu_thread);
+            return rasterizer->ReadMemory(at, at_size, is_gpu_thread);
+        };
+#ifdef __APPLE__
+        // osl: Apple Silicon protects 16 KiB host pages while the GPU tracks 4 KiB pages, so a host
+        // page can be restricted for a neighbour of the page that faulted. Every 4 KiB page of it is
+        // resolved (invalidated and released), which unprotects the host page as a whole.
+        constexpr VAddr HostPage = 16_KB;
+        const VAddr host_page = addr & ~(HostPage - 1);
+        bool handled = false;
+        for (VAddr sub = host_page; sub < host_page + HostPage; sub += PM_PAGE_SIZE) {
+            const bool faulting = addr >= sub && addr < sub + PM_PAGE_SIZE;
+            handled |= faulting ? resolve(addr, size) : resolve(sub, 8);
         }
-        return false;
+        return handled;
+#else
+        return resolve(addr, size);
+#endif
     }
 
     template <bool track, bool is_read>

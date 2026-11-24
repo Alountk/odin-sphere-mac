@@ -198,6 +198,13 @@ std::vector<const char*> GetInstanceExtensions(Frontend::WindowSystemType window
         extensions.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
     }
 
+#if defined(__APPLE__)
+    // Portability ICDs (MoltenVK, KosmicKrisp) advertise is_portability_driver and are only
+    // visible to instances that opt in here; without this, vkCreateInstance fails with
+    // VK_ERROR_INCOMPATIBLE_DRIVER on macOS. The sanitize step below drops it when absent.
+    extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+#endif
+
     if (EmulatorSettings.IsHdrAllowed()) {
         extensions.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
     }
@@ -256,21 +263,34 @@ std::vector<const char*> GetInstanceLayers(bool enable_validation, bool enable_c
     return layers;
 }
 
-vk::UniqueInstance CreateInstance(Frontend::WindowSystemType window_type, bool enable_validation,
-                                  bool enable_crash_diagnostic) {
-    LOG_INFO(Render_Vulkan, "Creating vulkan instance");
-
 #if defined(__APPLE__)
-    // Initialize the environment with the path to the included ICD, so that the loader will
-    // find it.
+// Points the Vulkan loader at the ICD shipped beside the executable. Every instance the process
+// makes (the launcher's device probe included) must pick the same driver as the renderer: the
+// system MoltenVK lacks robustBufferAccess2/nullDescriptor, so a probe that fell back to it would
+// reject a machine the bundled driver (KosmicKrisp) runs fine (ADR-0001).
+static void SelectBundledIcd() {
     static const auto icd_path = [] {
         char path[PATH_MAX];
         u32 length = PATH_MAX;
         _NSGetExecutablePath(path, &length);
-        return std::filesystem::path(path).parent_path();
+        const auto exe_dir = std::filesystem::path(path).parent_path();
+        // Inside an .app the ICD manifest lives in Resources (code signing seals MacOS and
+        // Frameworks for code only); a development build keeps it beside the executable.
+        const auto bundled = exe_dir / ".." / "Resources" / "vulkan";
+        return std::filesystem::is_directory(bundled) ? std::filesystem::weakly_canonical(bundled)
+                                                      : exe_dir;
     }();
     setenv("VK_DRIVER_FILES", icd_path.c_str(), true);
+}
+#else
+static void SelectBundledIcd() {}
 #endif
+
+vk::UniqueInstance CreateInstance(Frontend::WindowSystemType window_type, bool enable_validation,
+                                  bool enable_crash_diagnostic) {
+    LOG_INFO(Render_Vulkan, "Creating vulkan instance");
+
+    SelectBundledIcd();
 
     static vk::detail::DynamicLoader dl;
     VULKAN_HPP_DEFAULT_DISPATCHER.init(
@@ -403,6 +423,10 @@ vk::UniqueInstance CreateInstance(Frontend::WindowSystemType window_type, bool e
 
     vk::StructureChain<vk::InstanceCreateInfo, vk::LayerSettingsCreateInfoEXT> instance_ci_chain = {
         vk::InstanceCreateInfo{
+#if defined(__APPLE__)
+            // Must pair with VK_KHR_portability_enumeration above (see ADR-0001).
+            .flags = vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR,
+#endif
             .pApplicationInfo = &application_info,
             .enabledLayerCount = static_cast<u32>(layers.size()),
             .ppEnabledLayerNames = layers.data(),
@@ -456,8 +480,19 @@ vk::UniqueInstance CreateInstance(Frontend::WindowSystemType window_type, bool e
 
 // osl: init(Instance) must run in this file, the only one that defines VK_USE_PLATFORM_*.
 vk::ResultValue<vk::UniqueInstance> CreateProbeInstance() {
+    SelectBundledIcd();
     const vk::ApplicationInfo application{.apiVersion = TargetVulkanApiVersion};
+#if defined(__APPLE__)
+    // Same opt-in as CreateInstance (ADR-0001): without it a portability ICD such as MoltenVK is
+    // invisible and the probe reports "no Vulkan graphics driver".
+    const std::array<const char*, 1> extensions{VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME};
+    auto created = vk::createInstanceUnique({.flags = vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR,
+                                             .pApplicationInfo = &application,
+                                             .enabledExtensionCount = static_cast<u32>(extensions.size()),
+                                             .ppEnabledExtensionNames = extensions.data()});
+#else
     auto created = vk::createInstanceUnique({.pApplicationInfo = &application});
+#endif
     if (created.result == vk::Result::eSuccess) {
         VULKAN_HPP_DEFAULT_DISPATCHER.init(*created.value);
     }

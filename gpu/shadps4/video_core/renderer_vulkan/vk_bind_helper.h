@@ -9,7 +9,8 @@
 #include <atomic>
 #include <chrono>
 #include <thread>
-#include <x86intrin.h>
+
+#include "osl_x86_compat.h"
 
 #include "common/thread.h"
 #include "common/types.h"

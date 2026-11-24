@@ -13,6 +13,9 @@
 
 #include <cstdlib>
 #include "osl_threads.h"
+#ifdef __APPLE__
+#include "osl_darwin_compat.h" // gettid(2) is Linux-only; thread_selfid() stands in.
+#endif
 
 #include <array>
 #include <atomic>
@@ -20,7 +23,8 @@
 #include <cstring>
 #include <memory>
 #include <thread>
-#include <x86intrin.h>
+
+#include "osl_x86_compat.h"
 
 #include "common/assert.h"
 #include "common/thread.h"

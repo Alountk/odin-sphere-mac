@@ -6,9 +6,44 @@ CUSA*/
 
 # Build trees
 build/
+build-*/
 cmake-build-*/
+gpu/CMakeFiles/
+# x86_64 dependency prefix (built by tools/deps-macos-x86_64.sh, never committed)
+/deps-x86_64/
 *.o
 *.a
+/dist/
+/out/
+
+# Fetched pinned dependencies (gpu/deps.txt, fetched by tools/build.sh) — never committed
+/third_party/trg-launcher/
+/gpu/third_party/imgui/
+/gpu/third_party/magic_enum/
+/gpu/third_party/miniz/
+/gpu/third_party/xbyak/
+
+# Safety net: never track PS4 packages, executables, modules or archives wherever they end up (upstream rule)
+*.pkg
+eboot.bin
+*.prx
+*.sprx
+*.self
+*.elf
+*.cpk
+*.psarc
+*.plt
+
+# Shader/pipeline caches and local tooling
+*.spv
+*.pipeline_cache
+*.pkg_meta.json
+.pkg_extracted
+.osl_view.json
+*.part
+/.venv/
+__pycache__/
+*.py[cod]
 
 # Upstream runtime dirs (never committed; created next to a local dump)
 user/

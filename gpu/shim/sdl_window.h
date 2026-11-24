@@ -80,6 +80,7 @@ private:
     std::string text, text_prompt, base_title;
     void UpdateTextTitle();
     SDL_Window* window{};
+    void* metal_view{}; // SDL_MetalView on macOS (the CAMetalLayer the Vulkan surface is made from)
     WindowSystemInfo window_info{};
 };
 
