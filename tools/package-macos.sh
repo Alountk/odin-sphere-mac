@@ -39,6 +39,9 @@ FRAMEWORKS="$APP/Contents/Frameworks"
 rm -rf "$APP"
 mkdir -p "$MACOS" "$FRAMEWORKS" "$APP/Contents/Resources/vulkan"
 cp "$EXE" "$MACOS/$EXE_NAME"
+# The launcher reads its images from Resources/assets/launcher inside a bundle.
+mkdir -p "$APP/Contents/Resources/assets"
+cp -R "$ROOT/assets/launcher" "$APP/Contents/Resources/assets/launcher"
 cp "$ICD_DIR/libvulkan_kosmickrisp.dylib" "$FRAMEWORKS/"
 # The renderer points VK_DRIVER_FILES at Resources/vulkan when it exists (vk_platform.cpp).
 sed 's#"./libvulkan_kosmickrisp.dylib"#"../../Frameworks/libvulkan_kosmickrisp.dylib"#' \
