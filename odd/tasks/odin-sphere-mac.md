@@ -127,3 +127,9 @@ Delivery order after D6: T1 → T2 → T3 → T4 → **T10** → T5 → T6 → T
 - Verified: `codesign --verify --deep --strict` passes; the bundled binary run with `env -i` (no Homebrew env) creates the KosmicKrisp device and renders at 59.6 FPS.
 - Open for T8: the KosmicKrisp dylib comes from the Android emulator SDK (Mesa, MIT) — decide a redistributable source (build Mesa) before publishing; notarization/Gatekeeper (ad-hoc only); app icon (`tools/make-app-icon.py`); DMG; launcher UX; install docs.
 
+### L25 (2026-11-24) — T8: launcher adapted for macOS
+- Decision (user: "hazlo" after "tal vez deberiamos crear nuestro propio launcher, no?"): adapt the existing launcher (~21k lines, GPL, works in the bundle) instead of writing a new one.
+- Done (`__APPLE__` only; other platforms unchanged): no update check (upstream releases hold Windows/Linux packages only); the built-in bug-report service (upstream author's) is not used unless `OSL_BUG_REPORT_URL` is set; the Issues button opens `github.com/Alountk/odin-sphere-mac/issues`; header reads "MACOS PORT · v0.3.0 · BASED ON SAULOB'S PC PORT". The bundle now ships `assets/launcher` in Resources (a missing `sponsor-heart.png` was logged).
+- Verified: launcher renders in the bundled app (window screenshot); osl-bug-report-tests 713/0, osl-update-tests 395/0, osl-launcher-asset-tests 320/0, osl-tests 8251/0.
+- Open: shortcut hints still say Alt+F4/Ctrl+S (check how the launcher maps Cmd), Install-from-PKG not exercised in the bundle, our own update feed, SwiftUI launcher only if look-and-feel matters.
+
