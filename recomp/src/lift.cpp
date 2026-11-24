@@ -420,6 +420,9 @@ struct Lifter {
                     if (r == e[0]) return V(fmt("vunpck<%s, %s, 128>(x[%d], %s)", e[1], hi ? "true" : "false", s.vec, vread(t).c_str()));
             }
             if (mn == "vpshufb") return V(fmt("vpshufb(x[%d], %s)", s.vec, vread(t).c_str()));
+            if ((ends("vpmax", r) || ends("vpmin", r)) && r.size() == 2 && (r[0] == 's' || r[0] == 'u') && r[1] != 'q' && lane_t(r[1]))
+                return V(fmt("vpminmax<%s, %s, %s>(x[%d], %s)", lane_t(r[1]), r[0] == 's' ? "true" : "false",
+                             mn[3] == 'a' ? "true" : "false", s.vec, vread(t).c_str()));
             if (mn == "vpmulld") return V(fmt("vpmul<u32>(x[%d], %s)", s.vec, vread(t).c_str()));
             if (ends("vphadd", r) || ends("vphsub", r)) {
                 if (r.size() == 1 && (r[0] == 'd' || r[0] == 'w'))

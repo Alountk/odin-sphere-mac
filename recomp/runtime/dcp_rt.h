@@ -741,6 +741,14 @@ template <class U, class Op> inline Vec vpmap(const Vec& a, const Vec& b, Op op)
 template <class U> inline Vec vpadd(const Vec& a, const Vec& b) { return vpmap<U>(a, b, [](U x, U y) { return U(x + y); }); }
 template <class U> inline Vec vpsub(const Vec& a, const Vec& b) { return vpmap<U>(a, b, [](U x, U y) { return U(x - y); }); }
 template <class U> inline Vec vpmul(const Vec& a, const Vec& b) { return vpmap<U>(a, b, [](U x, U y) { return U(x * y); }); }
+// Packed min/max: U is the unsigned lane type; Signed selects the signed comparison.
+template <class U, bool Signed, bool Max> inline Vec vpminmax(const Vec& a, const Vec& b) {
+    using S = std::make_signed_t<U>;
+    return vpmap<U>(a, b, [](U x, U y) {
+        const bool x_greater = Signed ? S(x) > S(y) : x > y;
+        return Max ? (x_greater ? x : y) : (x_greater ? y : x);
+    });
+}
 template <class U> inline Vec vpcmpeq(const Vec& a, const Vec& b) { return vpmap<U>(a, b, [](U x, U y) { return x == y ? U(~U(0)) : U(0); }); }
 template <class U> inline Vec vpcmpgt(const Vec& a, const Vec& b) {
     return vpmap<U>(a, b, [](U x, U y) { return S<U>(x) > S<U>(y) ? U(~U(0)) : U(0); });
