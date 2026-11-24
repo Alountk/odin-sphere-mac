@@ -2,7 +2,9 @@
 
 #include "trg/platform.h"
 
-#ifndef _WIN32
+#if defined(__APPLE__)
+#include <CoreGraphics/CoreGraphics.h>
+#elif !defined(_WIN32)
 #include <dlfcn.h>
 
 #include <cstdlib>
@@ -12,6 +14,11 @@ namespace osl {
 
 #ifdef _WIN32
 bool ShiftHeldAtStart() { return trg::ShiftHeld(); }
+#elif defined(__APPLE__)
+// The modifier state of the whole login session; reading it needs no extra permission.
+bool ShiftHeldAtStart() {
+    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskShift) != 0;
+}
 #else
 namespace {
 

@@ -144,3 +144,20 @@ Delivery order after D6: T1 → T2 → T3 → T4 → **T10** → T5 → T6 → T
 - Verified: bundle run with an empty environment reports `KosmicKrisp 26.3.1, Vulkan 1.4.363`, 60 FPS, 0 errors, and a window screenshot of the game (attic scene) renders correctly. The Android SDK driver (26.2.99) is no longer needed for packaging.
 - Open: notarization (ad-hoc signature only), Cmd shortcut labels in the launcher, install docs, a Mesa NOTICE (MIT) in the bundle/docs, the user's pending investigation of PKG installation for opencrown-mac.
 
+### L28 (2026-11-24) — T8: PR #1 merged; Cmd hints, docs, notices
+- User ("procede como siempre, subir rama con los commits pr squash and merge y luego continua con el T8"): branch pushed, PR #1 opened on `Alountk/odin-sphere-mac` and squash-merged; `main` = 96089af. Pitfall: in this clone `gh` defaults to the upstream (`saulob/odin-sphere-leifthrasir-pc`) because the repo is a fork; always pass `--repo Alountk/odin-sphere-mac` (the first `gh pr create` without it failed and opened nothing upstream). New work continues on `feat/t8-macos-packaging`.
+- Launcher hints on macOS read "Cmd+Q Quit / Cmd+S Save" (ImGui swaps Cmd and Ctrl under `ConfigMacOSXBehaviors`, so the existing Ctrl+S handler is Cmd+S; Cmd+Q is SDL's quit event); pt-BR strings added; osl-ui-text-tests 4020/0, osl-tests 8251/0.
+- `docs/MACOS.md` (requirements, install, build) and `docs/THIRD-PARTY-NOTICES-MACOS.md` (shipped in `Contents/Resources`); `LSMinimumSystemVersion` is now 26.0 (KosmicKrisp needs Metal 4).
+- Decision (user, 2026-11-24): "el notarizacion queda siempre descartado en todos nuestros proyectos ya que son gratuitos" — notarization is permanently out of scope; ad-hoc signature + documented Gatekeeper "Open Anyway".
+- Open: our own update feed, README/roadmap refresh, PKG-install investigation for opencrown-mac (user, later).
+
+### L29 (2026-11-24) — T6/T8: app bundle no longer stores data inside itself
+- Found while preparing the README: without `OSL_PORTABLE_DIR` the bundled app wrote `game/`, `user/` and `logs/` inside `Contents/MacOS` (breaks the signature, loses data on update, puts 3.3 GB in /Applications).
+- `launcher/paths.cpp` `PortableRoot`: on macOS, when the executable lives in `*.app/Contents/MacOS` and `OSL_PORTABLE_DIR` is unset, data goes to `~/Library/Application Support/Odin Sphere Leifthrasir`; development builds outside a bundle keep the executable directory. Source-level check added in `tests/game_tests.cpp` (osl-tests 8252/0).
+- Verified with a throwaway `HOME`: the launcher reports game files and settings under that Application Support folder and the app bundle holds no `user`/`game`/`logs`.
+
+### L30 (2026-11-24) — T8: README rewritten in the opencrown-mac style
+- User: "haz el README, al estilo de opencrown-mac pero basandonos en la informacion de saulob". `README.md` now follows the OpenCrown README layout (centered header, badges, nav, notes, support, AI assistance, features, requirements, package, getting started, launcher, saves, how it works, status, building, FAQ, credits, legal), with the feature, build and launcher information taken from saulob's v0.3.0 README (recovered from the imported revision `dff2aba`). Screenshots in `docs/img/` (launcher, game scene).
+- Claims were checked against the build before writing: data location (L29), Cmd shortcuts (L28), install from PKG and boot (L26), Mesa driver (L27). Features inherited from the PC port are flagged as not all verified on macOS; the Status table separates verified from untested areas.
+- Shift at start: the launcher's "hold Shift to bring the launcher back" only worked with X11. `launcher/shift_key.cpp` now reads `CGEventSourceFlagsState` on macOS (CoreGraphics linked in `launcher/CMakeLists.txt`). Verified: without Shift the game starts directly (launcher not shown); the held-Shift case needs a real key press and is untested.
+

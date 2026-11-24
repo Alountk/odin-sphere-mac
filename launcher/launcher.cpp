@@ -595,7 +595,12 @@ private:
         c.branding.background = LauncherHeader([this](int width, int height) { return HeaderArtTexture(width, height); },
                                                header_art_aspect_);
         c.sponsor = {"Sponsor on GitHub", kSponsorUrl, sponsor_icon_};
+#ifdef __APPLE__
+        // ImGui swaps Cmd and Ctrl on macOS, so the launcher's Ctrl+S is Cmd+S; Cmd+Q is SDL's quit event.
+        c.hints = "Enter  Play     Cmd+Q  Quit     Cmd+S  Save";
+#else
         c.hints = "Enter  Play     Alt+F4  Quit     Ctrl+S  Save";
+#endif
         c.note = "Play applies the changes. Save keeps them without starting.";
         for (const PageId page : kPageOrder) {
             c.pages.push_back(MakePage(page));
