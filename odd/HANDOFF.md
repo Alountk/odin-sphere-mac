@@ -3,7 +3,7 @@
 > One-screen resume document. Read this first, then the canonical spec
 > `odd/tasks/odin-sphere-mac.md` (S/D/T + Log L1–L16) through `## Log`.
 > Engram mirror (this harness only): project `rea`, observation id `1603`.
-> Last updated: 2026-11-24, HEAD `69e4cee`.
+> Last updated: 2026-11-24 (T10.d done, L17).
 
 ## Goal
 
@@ -38,7 +38,7 @@ original x86-64 eboot + shadPS4-derived Vulkan renderer), following the opencrow
 - Tasks: **T1–T4 DONE** (T3 native review approved+acknowledged; T4 = ADR-0001 MoltenVK ICD).
   **T10 in progress**: phase a) vendored recomp/ DONE (498b094/d48616a), phase b) eboot
   scan/coverage DONE (L14), phase c) full recompile + loader ABI bridge DONE (8aa6dcb, L15/L16),
-  **phase d) differential `test_lift_diff` vs Rosetta oracle — PENDING**. Then T5 → T6 → T7 → T8;
+  phase d) differential vs Rosetta oracle DONE (L17: 9/9 incl. lift_diff under Rosetta) — **T10 COMPLETE**. Next: T5 → T6 → T7 → T8;
   T9 continuous.
 - Review state: T3 lineage burned/approved; T10.a combined 7,028-line candidate →
   `lens_context_budget_exceeded` (split, no authority created); vendor slice accepted unreviewed
@@ -74,15 +74,9 @@ cmake -S recomp -B build/recomp && cmake --build build/recomp -j && ctest --test
   then run it with cwd = `build/cmake/macos-x86_64` (ninja paths are build-dir-relative; create
   the output dir first). Result for L16: exit 0.
 
-## T10 phase d — next step (pending)
+## T10 phase d — DONE (L17)
 
-```sh
-cmake -S recomp -B build/recomp-x86_64 -DCMAKE_OSX_ARCHITECTURES=x86_64   # no brew deps needed; Zydis via FetchContent
-cmake --build build/recomp-x86_64 -j
-ctest --test-dir build/recomp-x86_64 --output-on-failure                   # Rosetta runs the x86_64 binary
-```
-Oracle = `test_lift_diff` (guest-vs-emulator instruction differential), the Rosetta-reference
-check demanded by T10's spec. Optional per D6 (x86_64 demoted to oracle) but spec-pending.
+`build/recomp-x86_64` configured with `-DCMAKE_OSX_ARCHITECTURES=x86_64`; ctest 9/9 under Rosetta.
 
 ## After T10 → T5 (first native boot) known gaps (L15)
 
@@ -107,6 +101,6 @@ check demanded by T10's spec. Optional per D6 (x86_64 demoted to oracle) but spe
 ## How to resume (any session)
 
 1. Read this file + spec `odd/tasks/odin-sphere-mac.md` (through `## Log`).
-2. `git log --oneline -5 && git status --short` — expect HEAD `69e4cee`, clean tree.
+2. `git log --oneline -5 && git status --short` — expect HEAD at the latest `docs(` commit on `feat/t3-macos-arm64`, clean tree.
 3. Rebuild the todo list from the spec's Tasks section (ids may differ; match by task text).
-4. Continue with the pending step above (T10.d, then T5) — one phase at a time, verify, report.
+4. Continue with T5 (first native boot; start from the known gaps below) — one phase at a time, verify, report.
