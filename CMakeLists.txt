@@ -5,8 +5,22 @@ set(OSL_PORT_VERSION "0.3.0")
 if (NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "Build with Clang: MSYS2 CLANG64 (tools\\build.ps1) on Windows, tools/build.sh on Linux.")
 endif()
-if (NOT WIN32 AND NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$"))
-    message(FATAL_ERROR "Supported targets: Windows x64 and Linux x86_64.")
+# Target-arch check. On macOS CMAKE_SYSTEM_PROCESSOR reports the HOST CPU, so an explicit
+# CMAKE_OSX_ARCHITECTURES decides the target there (native arm64 is the default since D6; x86_64
+# under Rosetta 2 remains available as the optional differential reference build).
+set(OSL_TARGET_ARCH ${CMAKE_SYSTEM_PROCESSOR})
+if (APPLE AND CMAKE_OSX_ARCHITECTURES)
+    list(GET CMAKE_OSX_ARCHITECTURES 0 OSL_TARGET_ARCH)
+endif()
+if (WIN32)
+    # Windows x64.
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND OSL_TARGET_ARCH MATCHES "^(x86_64|AMD64)$")
+    # Linux x86_64.
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND OSL_TARGET_ARCH MATCHES "^(x86_64|arm64|aarch64)$")
+    # macOS Mach-O: native arm64 (default since D6) or x86_64 under Rosetta 2 (reference build).
+else()
+    message(FATAL_ERROR "Supported targets: Windows x64, Linux x86_64, macOS arm64 or x86_64 "
+        "(pass -DCMAKE_OSX_ARCHITECTURES=arm64 or x86_64 on Apple Silicon).")
 endif()
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -21,8 +35,10 @@ if (NOT CMAKE_BUILD_TYPE)
 endif()
 # Repository paths in __FILE__ and std::source_location stay out of the binary; debug info keeps them.
 add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=>")
-if (NOT WIN32)
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Non-PIE: the heap handed to the guest (thread handles, TLS) must stay below 1 TiB (loader.c).
+    # ld64 rejects -fno-pie/-no-pie; whether the guest-heap layout assumption holds for the
+    # default PIE Mach-O is a runtime question taken up with the loader bring-up (T5).
     set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
     add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-fno-pie>")
     add_link_options(-no-pie)
@@ -109,8 +125,13 @@ if (WIN32)
     target_link_options(odin_sphere_leifthrasir PRIVATE -Wl,--disable-high-entropy-va "SHELL:-Xlinker --stack -Xlinker 16777216,16777216")
     target_link_libraries(odin_sphere_leifthrasir PRIVATE osl_launcher oslgpu SDL3::SDL3 Freetype::Freetype onecore bcrypt ws2_32 -pthread)
 else()
-    # -rdynamic: fault reports name host symbols (dladdr).
-    target_link_options(odin_sphere_leifthrasir PRIVATE -rdynamic)
+    # -rdynamic: fault reports name host symbols (dladdr). ld64 has no -rdynamic; on Darwin the
+    # static symbol table already feeds dladdr, and -export_dynamic forces the dynamic export too.
+    if (APPLE)
+        target_link_options(odin_sphere_leifthrasir PRIVATE -Wl,-export_dynamic)
+    else()
+        target_link_options(odin_sphere_leifthrasir PRIVATE -rdynamic)
+    endif()
     target_link_libraries(odin_sphere_leifthrasir PRIVATE osl_launcher oslgpu SDL3::SDL3 Freetype::Freetype Threads::Threads ${CMAKE_DL_LIBS} m)
 endif()
 
