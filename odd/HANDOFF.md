@@ -78,11 +78,14 @@ cmake -S recomp -B build/recomp && cmake --build build/recomp -j && ctest --test
 
 `build/recomp-x86_64` configured with `-DCMAKE_OSX_ARCHITECTURES=x86_64`; ctest 9/9 under Rosetta.
 
-## T5 first boot — where we are (L18–L20)
+## T5 first boot — where we are (L18–L21)
 
-State: the recompiled guest runs; Vulkan presenter (KosmicKrisp) initialises; guest threads, audio, pad, user
-service are up. **Blocked on the shader SRT walker** (`FlattenExtendedUserdataPass`, x86-only Xbyak JIT) — see L20
-for options A/B/C (recommended: A = keep Xbyak emission, never execute, add a small x86-subset interpreter).
+State: **the game renders on macOS arm64** (title/save screen visible, ~60 FPS, KosmicKrisp). Fixed since L20: native arm64
+SRT walker (`srt_walker_a64.h`; these shaders do not even generate walkers), foreign calls pass int args 7..10, lifter
+fall-through fix for overlapping decodes, 16 KiB host pages for GPU page tracking (`runtime_memory.c`,
+`page_manager.cpp`), driver memory budget floor (`vk_instance.cpp`). Open: verify New Game / gameplay by hand, fiber
+switch stub, host-service callbacks into guest code, remaining unsupported insns, perf, T8 packaging (bundle
+KosmicKrisp), regenerate recompiled artifacts after any lifter change.
 
 Dev launch recipe (all scratch OUTSIDE the repo; nothing of the game is ever committed):
 ```sh

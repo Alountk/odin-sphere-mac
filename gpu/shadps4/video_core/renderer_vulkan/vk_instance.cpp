@@ -953,7 +953,15 @@ u64 Instance::GetDeviceMemoryBudgetNow() const {
 
     u64 total_budget = 0;
     for (const size_t heap : valid_heaps) {
+#ifdef __APPLE__
+        // osl: KosmicKrisp reports a budget that follows the usage (64 KiB on an idle 16 GiB heap):
+        // taken as is, the texture cache would think it is always out of memory and evict every
+        // frame. The heap is unified memory shared with the system, so half of it is the budget.
+        total_budget += std::max<u64>(memory_budget_props.heapBudget[heap],
+                                      props.memoryProperties.memoryHeaps[heap].size / 2);
+#else
         total_budget += memory_budget_props.heapBudget[heap];
+#endif
     }
     return total_budget;
 }
