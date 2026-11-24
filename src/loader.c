@@ -208,6 +208,9 @@ static ABI __attribute__((noreturn)) void unresolved(uint32_t id, uintptr_t argu
 #ifndef _WIN32
 /* enter_on_stack(entry, arg0, arg1, stack_top): call entry(arg0,arg1) on a new stack. */
 void enter_on_stack(void *entry, void *arg0, void *arg1, void *top);
+#if defined(__aarch64__)
+#include "recomp_host.h"
+#endif
 #if defined(__x86_64__)
 #if defined(__APPLE__)
 /* Mach-O: C symbols carry a leading underscore. */
@@ -1263,6 +1266,16 @@ int main(int argc, char **argv) {
     }
     if (!executable_entry) fail("entry is not executable");
     printf("Mapped %" PRIu64 " bytes, %" PRIu64 " segments; applied %" PRIu64 " relocations\n", size, ns, nr);
+#ifndef _WIN32
+    /* The guest main thread runs on a stack below 1 TiB like PS4 stacks. Allocated before the
+       module initializers so the arm64 recompiled path can run them on it too (T10). */
+    enum { MAIN_STACK=8*1024*1024 };
+    unsigned char *stack=runtime_low_map(MAIN_STACK,PROT_READ|PROT_WRITE);
+    if (!stack) fail("cannot allocate guest main stack");
+#endif
+#if defined(__aarch64__)
+    recomp_prepare(image, size);
+#endif
     if (native_libc) {
         for (uint64_t m=0;m<module_count;++m) {
             int init_executable=0;
@@ -1278,8 +1291,12 @@ int main(int argc, char **argv) {
         /* Dependencies start in link order (libc first), as the PS4 dynamic linker does. */
         for (uint64_t m=0;m<module_count;++m) {
             printf("Starting linked module %" PRIu64 " at image offset 0x%" PRIx64 "; native bindings=%" PRIu64 "\n",m,modules[m].init,nb);
+#if defined(__aarch64__)
+            int result=recomp_module_init(image,modules[m].init,stack+MAIN_STACK-64);
+#else
             typedef int (ABI *ModuleInit)(uint64_t,void *,void *);
             int result=((ModuleInit)(image+modules[m].init))(0,NULL,NULL);
+#endif
             printf("Module %" PRIu64 " initializer returned %d\n",m,result);
             if (result) fail("module initializer failed");
         }
@@ -1291,11 +1308,11 @@ int main(int argc, char **argv) {
     typedef void (ABI *Entry)(void *, void (ABI *)(void));
     ((Entry)(image + entry))(&params, guest_exit);
 #else
-    /* The guest main thread runs on a stack below 1 TiB like PS4 stacks. */
-    enum { MAIN_STACK=8*1024*1024 };
-    unsigned char *stack=runtime_low_map(MAIN_STACK,PROT_READ|PROT_WRITE);
-    if (!stack) fail("cannot allocate guest main stack");
+#if defined(__aarch64__)
+    recomp_enter_guest(image, entry, &params, (void (*)(void))guest_exit, stack+MAIN_STACK-64);
+#else
     enter_on_stack(image+entry,&params,(void *)guest_exit,stack+MAIN_STACK-64);
+#endif
 #endif
     fail("entry unexpectedly returned");
 }

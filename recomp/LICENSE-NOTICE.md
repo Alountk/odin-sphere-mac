@@ -22,7 +22,9 @@ Provenance: opencrown-mac commit recorded in this repository's spec log (L12).
   `loader/elf.h` dependency of the original tools.
 - `CMakeLists.txt` — standalone build for this repository.
 
-The repository as a whole is GPL-2.0-or-later (see `/LICENSE`).
+The repository as a whole is GPL-2.0-or-later (see `/LICENSE`); also authored here under
+GPL-2.0-or-later are `tests/test_foreign.cpp` and `runtime/dcp_foreign.{h,cpp}`;
+`src/recomp_host.{h,cpp}` in the main source tree is likewise GPL-2.0-or-later.
 
 ## Third-party (fetched at configure time)
 

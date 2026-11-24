@@ -67,6 +67,15 @@ target_compile_options(osl_keys PRIVATE -Wall -Wextra -Werror)
 add_subdirectory(gpu)
 add_subdirectory(launcher)
 
+# The static recompiler runtime (recomp/, dual-mode) and the recompiled eboot shards, arm64 only:
+# the x86_64 differential build runs the eboot natively and stays untouched (T10.c).
+if (OSL_TARGET_ARCH MATCHES "^(arm64|aarch64)$")
+    add_subdirectory(recomp)
+    file(GLOB OSL_RECOMP_SHARDS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/build/recomp-eboot/*.cpp")
+    list(LENGTH OSL_RECOMP_SHARDS OSL_RECOMP_SHARD_COUNT)
+    message(STATUS "Recompiled eboot shards: ${OSL_RECOMP_SHARD_COUNT}")
+endif()
+
 set(OSL_RUNTIME_SOURCES
     src/runtime.c
     src/runtime_audio.c
@@ -133,6 +142,16 @@ else()
         target_link_options(odin_sphere_leifthrasir PRIVATE -rdynamic)
     endif()
     target_link_libraries(odin_sphere_leifthrasir PRIVATE osl_launcher oslgpu SDL3::SDL3 Freetype::Freetype Threads::Threads ${CMAKE_DL_LIBS} m)
+endif()
+
+# The loader <-> static-recompiler bridge and the recompiled eboot shards, only where the recomp
+# runtime is built (arm64). The x86_64 differential build links neither (T10.c).
+if (TARGET dcp_rt)
+    target_sources(odin_sphere_leifthrasir PRIVATE src/recomp_host.cpp ${OSL_RECOMP_SHARDS})
+    target_link_libraries(odin_sphere_leifthrasir PRIVATE dcp_rt)
+    if (OSL_RECOMP_SHARD_COUNT GREATER 0)
+        target_compile_definitions(odin_sphere_leifthrasir PRIVATE OSL_RECOMP_EBOOT=1)
+    endif()
 endif()
 
 # A release folder holds the update helper next to the program (launcher/CMakeLists.txt).
