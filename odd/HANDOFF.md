@@ -3,7 +3,7 @@
 > One-screen resume document. Read this first, then the canonical spec
 > `odd/tasks/odin-sphere-mac.md` (S/D/T + Log L1–L16) through `## Log`.
 > Engram mirror (this harness only): project `rea`, observation id `1603`.
-> Last updated: 2026-11-24 (T10.d done, L17).
+> Last updated: 2026-11-24 (T5 in progress, L20).
 
 ## Goal
 
@@ -78,19 +78,33 @@ cmake -S recomp -B build/recomp && cmake --build build/recomp -j && ctest --test
 
 `build/recomp-x86_64` configured with `-DCMAKE_OSX_ARCHITECTURES=x86_64`; ctest 9/9 under Rosetta.
 
-## T5 first boot — where we are (L18)
+## T5 first boot — where we are (L18–L20)
 
-Boot recipe (scratch outside repo; game stays untouched):
+State: the recompiled guest runs; Vulkan presenter (KosmicKrisp) initialises; guest threads, audio, pad, user
+service are up. **Blocked on the shader SRT walker** (`FlattenExtendedUserdataPass`, x86-only Xbyak JIT) — see L20
+for options A/B/C (recommended: A = keep Xbyak emission, never execute, add a small x86-subset interpreter).
+
+Dev launch recipe (all scratch OUTSIDE the repo; nothing of the game is ever committed):
 ```sh
-B=build/cmake/macos-arm64/bin/odin_sphere_leifthrasir
-$B --prepare-image CUSA05083 <scratch>/image          # writes boot.bin + image.json
-$B <scratch>/image/boot.bin --cpu-only --app0 CUSA05083 --user <scratch>/user --logs <scratch>/logs --timeout 30
+S=<scratchpad>; BIN=build/cmake/macos-arm64/bin
+# once: ICD beside the binary (renderer sets VK_DRIVER_FILES to the exe dir)
+D=/opt/homebrew/share/android-commandlinetools/emulator/lib64/vulkan   # bundled KosmicKrisp (MoltenVK lacks nullDescriptor/robustBufferAccess2)
+cp $D/libkosmickrisp_icd.json $BIN/ && ln -sf $D/libvulkan_kosmickrisp.dylib $BIN/
+# once: install the game into a portable dir, then set renderer=vulkan and show_launcher=0 in $S/portable/user/osl.ini
+OSL_PORTABLE_DIR=$S/portable $BIN/odin_sphere_leifthrasir --install $PWD/CUSA05083
+OSL_PORTABLE_DIR=$S/portable DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib $BIN/odin_sphere_leifthrasir --timeout 40
 ```
-Reaches: game build recognised, image mapped (241,949 relocs), eboot registered with recomp host, then
-**STOP `guest TLS GS base is not implemented on macOS yet`** (src/runtime_thread.c:~123, `set_gs`). That is
-the next work item: design the fs:/gs: segment-base solution (decoder currently drops fs:/gs: memory
-prefixes, gap 1 below). macOS address map facts: kernel Guard [0xfc0000000,0x7000000000); guest range
-now [0x8000000000,0xfc00000000); host-low [0x800000000,0xfc0000000).
+Recompiled artifacts (gitignored, regenerate after any lifter change; ~6 min main rebuild):
+```sh
+R=build/recomp/dcp_recompile
+$R CUSA05083/eboot.bin build/recomp-eboot --name eboot --shards 8 --allow-repo
+mkdir -p build/recomp-libc build/recomp-fios2
+$R CUSA05083/sce_module/libc.prx build/recomp-libc --name libc --shards 4 --allow-repo
+$R CUSA05083/sce_module/libSceFios2.prx build/recomp-fios2 --name fios2 --shards 4 --allow-repo
+```
+macOS facts: kernel Guard [0xfc0000000,0x7000000000); guest range [0x8000000000,0xfc00000000); host-low
+[0x800000000,0xfc0000000); the loader runs on a worker thread, the Cocoa main thread serves launcher + window.
+Other open items: fiber switch stub, host-service callbacks into guest code, cli/sti/int1/enter/vpmax* insns.
 
 ## After T10 → T5 (first native boot) known gaps (L15)
 
