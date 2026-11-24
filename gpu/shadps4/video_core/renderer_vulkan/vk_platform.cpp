@@ -198,6 +198,13 @@ std::vector<const char*> GetInstanceExtensions(Frontend::WindowSystemType window
         extensions.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
     }
 
+#if defined(__APPLE__)
+    // Portability ICDs (MoltenVK, KosmicKrisp) advertise is_portability_driver and are only
+    // visible to instances that opt in here; without this, vkCreateInstance fails with
+    // VK_ERROR_INCOMPATIBLE_DRIVER on macOS. The sanitize step below drops it when absent.
+    extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+#endif
+
     if (EmulatorSettings.IsHdrAllowed()) {
         extensions.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
     }
@@ -403,6 +410,10 @@ vk::UniqueInstance CreateInstance(Frontend::WindowSystemType window_type, bool e
 
     vk::StructureChain<vk::InstanceCreateInfo, vk::LayerSettingsCreateInfoEXT> instance_ci_chain = {
         vk::InstanceCreateInfo{
+#if defined(__APPLE__)
+            // Must pair with VK_KHR_portability_enumeration above (see ADR-0001).
+            .flags = vk::InstanceCreateFlagBits::eEnumeratePortabilityKHR,
+#endif
             .pApplicationInfo = &application_info,
             .enabledLayerCount = static_cast<u32>(layers.size()),
             .ppEnabledLayerNames = layers.data(),
