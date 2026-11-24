@@ -5537,6 +5537,7 @@ void TestTitleMenuExit() {
     CHECK(Contains(session, "_Exit(0)"));
     CHECK(Contains(launcher_build, "SYMBOL=kTitleExitPatch") && Contains(launcher_build, "title/title-exit.dcpx"));
     CHECK(Contains(paths_source, "APPIMAGE") && Contains(paths_source, "OSL_PORTABLE_DIR"));
+    CHECK(Contains(paths_source, "Library") && Contains(paths_source, "Application Support"));
     CHECK(Contains(ReadFile(root / "launcher" / "launcher.cpp"), "TitleExitPatch()"));
 
     for (const GameBuild& build : SupportedBuilds()) {

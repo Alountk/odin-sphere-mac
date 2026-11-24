@@ -127,13 +127,22 @@ bool ExecutableDirectory(fs::path& dir) {
 
 bool Writable(const fs::path& dir) { return access(dir.c_str(), W_OK | X_OK) == 0; }
 
-// The portable folder (game, user, logs): OSL_PORTABLE_DIR, else the folder holding the AppImage (the AppImage's own
+// The portable folder (game, user, logs): OSL_PORTABLE_DIR, else (macOS app bundle) the Application Support folder, else the folder holding the AppImage (the AppImage's own
 // mount is read-only), else next to the executable. An AppImage in a read-only folder keeps its data under
 // $XDG_DATA_HOME/OdinSphereLeifthrasirPC.
 fs::path PortableRoot(const fs::path& exe_dir) {
     if (const char* given = std::getenv("OSL_PORTABLE_DIR"); given && *given) {
         return PathFromUtf8(given);
     }
+#ifdef __APPLE__
+    // An app bundle is never written to (the signature would break and an update would lose the data):
+    // game, saves, settings and logs live in the user's Application Support folder. A development build
+    // outside a bundle keeps them next to the executable.
+    if (exe_dir.generic_string().find(".app/Contents/MacOS") != std::string::npos) {
+        const char* home = std::getenv("HOME");
+        return fs::path(home && *home ? home : ".") / "Library" / "Application Support" / "Odin Sphere Leifthrasir";
+    }
+#endif
     const char* image = std::getenv("APPIMAGE");
     if (!image || !*image) {
         return exe_dir;

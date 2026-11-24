@@ -151,3 +151,8 @@ Delivery order after D6: T1 → T2 → T3 → T4 → **T10** → T5 → T6 → T
 - Decision (user, 2026-11-24): "el notarizacion queda siempre descartado en todos nuestros proyectos ya que son gratuitos" — notarization is permanently out of scope; ad-hoc signature + documented Gatekeeper "Open Anyway".
 - Open: our own update feed, README/roadmap refresh, PKG-install investigation for opencrown-mac (user, later).
 
+### L29 (2026-11-24) — T6/T8: app bundle no longer stores data inside itself
+- Found while preparing the README: without `OSL_PORTABLE_DIR` the bundled app wrote `game/`, `user/` and `logs/` inside `Contents/MacOS` (breaks the signature, loses data on update, puts 3.3 GB in /Applications).
+- `launcher/paths.cpp` `PortableRoot`: on macOS, when the executable lives in `*.app/Contents/MacOS` and `OSL_PORTABLE_DIR` is unset, data goes to `~/Library/Application Support/Odin Sphere Leifthrasir`; development builds outside a bundle keep the executable directory. Source-level check added in `tests/game_tests.cpp` (osl-tests 8252/0).
+- Verified with a throwaway `HOME`: the launcher reports game files and settings under that Application Support folder and the app bundle holds no `user`/`game`/`logs`.
+
