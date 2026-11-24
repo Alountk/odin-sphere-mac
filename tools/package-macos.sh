@@ -75,6 +75,8 @@ chmod u+w "$FRAMEWORKS/libvulkan_kosmickrisp.dylib"
 bundle_deps "$FRAMEWORKS/libvulkan_kosmickrisp.dylib"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS/$EXE_NAME"
 
+cp "$ROOT/docs/THIRD-PARTY-NOTICES-MACOS.md" "$APP/Contents/Resources/"
+
 # App icon: .icns built from the 1024 px master (packaging/icons/macos-icon-1024.png).
 MASTER="$ROOT/packaging/icons/macos-icon-1024.png"
 ICONSET="$(mktemp -d)/AppIcon.iconset"
@@ -99,7 +101,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>

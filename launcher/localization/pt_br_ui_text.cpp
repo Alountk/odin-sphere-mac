@@ -45,8 +45,11 @@ UNLOCKED	DESBLOQUEADO
 All files	Todos os arquivos
 PC PORT   ·\s\s\s	PORT PARA PC   ·  \s
 BY SAULOB	POR SAULOB
+MACOS PORT   ·\s\s\s	PORT PARA MACOS   ·  \s
+BASED ON SAULOB'S PC PORT	BASEADO NO PORT PARA PC DE SAULOB
 Sponsor on GitHub	Patrocinar no GitHub
 Enter  Play     Alt+F4  Quit     Ctrl+S  Save	Enter  Jogar     Alt+F4  Sair     Ctrl+S  Salvar
+Enter  Play     Cmd+Q  Quit     Cmd+S  Save	Enter  Jogar     Cmd+Q  Sair     Cmd+S  Salvar
 Play applies the changes. Save keeps them without starting.	Jogar aplica as alterações. Salvar as mantém sem iniciar o jogo.
 Ready to play	Pronto para jogar
 Game files needed	Arquivos do jogo necessários

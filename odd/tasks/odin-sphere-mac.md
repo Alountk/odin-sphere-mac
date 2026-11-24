@@ -144,3 +144,9 @@ Delivery order after D6: T1 → T2 → T3 → T4 → **T10** → T5 → T6 → T
 - Verified: bundle run with an empty environment reports `KosmicKrisp 26.3.1, Vulkan 1.4.363`, 60 FPS, 0 errors, and a window screenshot of the game (attic scene) renders correctly. The Android SDK driver (26.2.99) is no longer needed for packaging.
 - Open: notarization (ad-hoc signature only), Cmd shortcut labels in the launcher, install docs, a Mesa NOTICE (MIT) in the bundle/docs, the user's pending investigation of PKG installation for opencrown-mac.
 
+### L28 (2026-11-24) — T8: PR #1 merged; Cmd hints, docs, notices
+- User ("procede como siempre, subir rama con los commits pr squash and merge y luego continua con el T8"): branch pushed, PR #1 opened on `Alountk/odin-sphere-mac` and squash-merged; `main` = 96089af. Pitfall: in this clone `gh` defaults to the upstream (`saulob/odin-sphere-leifthrasir-pc`) because the repo is a fork; always pass `--repo Alountk/odin-sphere-mac` (the first `gh pr create` without it failed and opened nothing upstream). New work continues on `feat/t8-macos-packaging`.
+- Launcher hints on macOS read "Cmd+Q Quit / Cmd+S Save" (ImGui swaps Cmd and Ctrl under `ConfigMacOSXBehaviors`, so the existing Ctrl+S handler is Cmd+S; Cmd+Q is SDL's quit event); pt-BR strings added; osl-ui-text-tests 4020/0, osl-tests 8251/0.
+- `docs/MACOS.md` (requirements, install, build) and `docs/THIRD-PARTY-NOTICES-MACOS.md` (shipped in `Contents/Resources`); `LSMinimumSystemVersion` is now 26.0 (KosmicKrisp needs Metal 4).
+- Open: notarization needs an Apple Developer ID (not available; ad-hoc signature, Gatekeeper "Open Anyway" documented), our own update feed, README/roadmap refresh, PKG-install investigation for opencrown-mac (user, later).
+
