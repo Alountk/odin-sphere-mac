@@ -78,6 +78,20 @@ cmake -S recomp -B build/recomp && cmake --build build/recomp -j && ctest --test
 
 `build/recomp-x86_64` configured with `-DCMAKE_OSX_ARCHITECTURES=x86_64`; ctest 9/9 under Rosetta.
 
+## T5 first boot — where we are (L18)
+
+Boot recipe (scratch outside repo; game stays untouched):
+```sh
+B=build/cmake/macos-arm64/bin/odin_sphere_leifthrasir
+$B --prepare-image CUSA05083 <scratch>/image          # writes boot.bin + image.json
+$B <scratch>/image/boot.bin --cpu-only --app0 CUSA05083 --user <scratch>/user --logs <scratch>/logs --timeout 30
+```
+Reaches: game build recognised, image mapped (241,949 relocs), eboot registered with recomp host, then
+**STOP `guest TLS GS base is not implemented on macOS yet`** (src/runtime_thread.c:~123, `set_gs`). That is
+the next work item: design the fs:/gs: segment-base solution (decoder currently drops fs:/gs: memory
+prefixes, gap 1 below). macOS address map facts: kernel Guard [0xfc0000000,0x7000000000); guest range
+now [0x8000000000,0xfc00000000); host-low [0x800000000,0xfc0000000).
+
 ## After T10 → T5 (first native boot) known gaps (L15)
 
 1. Decoder drops `fs:`/`gs:` memory-operand prefixes — count empirically at first boot;

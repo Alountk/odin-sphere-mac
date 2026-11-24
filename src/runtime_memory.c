@@ -38,7 +38,17 @@ static uint64_t pool_size_bytes(void) {
 #define POOL_SIZE pool_size_bytes()
 #define FLEXIBLE_SIZE (UINT64_C(448) * 1024 * 1024)
 #define PAGE UINT64_C(16384)
+#ifdef __APPLE__
+/* macOS arm64 reserves [0xfc0000000, 0x7000000000) as a kernel guard in every process (vmmap "Guard",
+ * mmap/mach_vm_allocate refuse it), and the system scatters its own mappings (malloc, ASLR arenas) up to
+ * ~0x7f00000000 (measured over several runs). The guest range therefore starts at 512 GiB and still ends
+ * below 1 TiB, the constraint PS4 code actually imposes (40-bit packed pointers): 496 GiB of room. */
+#define USER_MIN UINT64_C(0x8000000000)
+#define LOW_MAX UINT64_C(0x0fc0000000)
+#else
 #define USER_MIN UINT64_C(0x1000000000)
+#define LOW_MAX USER_MIN
+#endif
 #define USER_MAX UINT64_C(0xfc00000000)
 #define LIMIT 4096
 #define INVALID ((int32_t)UINT32_C(0x80020016))
@@ -335,6 +345,34 @@ static int pool(void) {
 #ifndef MAP_FIXED_NOREPLACE
 #define MAP_FIXED_NOREPLACE 0
 #endif
+/* Darwin ignores a plain mmap hint even when the address is free, so "map exactly here or fail, never
+ * replace" is mach_vm_allocate(VM_FLAGS_FIXED): it refuses an occupied or guarded range. */
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+static void *map_noreplace(uintptr_t address, size_t size, int prot) {
+    mach_vm_address_t at=address;
+    if (mach_vm_allocate(mach_task_self(),&at,size,VM_FLAGS_FIXED)!=KERN_SUCCESS) return MAP_FAILED;
+    if (prot!=(PROT_READ|PROT_WRITE) && mprotect((void *)at,size,prot)) {
+        mach_vm_deallocate(mach_task_self(),at,size);
+        return MAP_FAILED;
+    }
+    return (void *)at;
+}
+/* [LOW_MIN, LOW_MAX) is a kernel placeholder (vm_region lists it, mach_vm_allocate refuses it) that mmap(MAP_FIXED)
+ * may still replace. Nothing else is ever placed there and low_next only moves forward, so MAP_FIXED cannot
+ * clobber a live mapping of ours. */
+static void *map_low(uintptr_t address, size_t size, int prot) {
+    return mmap((void *)address,size,prot,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0);
+}
+#else
+static void *map_noreplace(uintptr_t address, size_t size, int prot) {
+    return mmap((void *)address,size,prot,MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE|MAP_FIXED_NOREPLACE,-1,0);
+}
+static void *map_low(uintptr_t address, size_t size, int prot) {
+    void *p=map_noreplace(address,size,prot);
+    if (p!=MAP_FAILED && p!=(void *)address) { munmap(p,size); p=MAP_FAILED; } /* kernel without MAP_FIXED_NOREPLACE */
+    return p;
+}
 #endif
 static int pool(void) {
     if (pool_fd>=0) return 0;
@@ -363,7 +401,7 @@ static int pool(void) {
 void runtime_memory_reserve(void) {
     static int reserved;
     if (reserved) return;
-    void *base=mmap((void *)USER_MIN,USER_MAX-USER_MIN,PROT_NONE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE|MAP_FIXED_NOREPLACE,-1,0);
+    void *base=map_noreplace(USER_MIN,USER_MAX-USER_MIN,PROT_NONE);
     if (base!=(void *)USER_MIN) {
         fprintf(stderr,"STOP: cannot reserve the PS4 address range %p-%p (%s)\n",(void *)USER_MIN,(void *)USER_MAX,
                 base==MAP_FAILED ? strerror(errno) : "the kernel placed it elsewhere");
@@ -960,9 +998,8 @@ void *runtime_low_map(size_t size, int prot) {
     return p;
 #else
     void *p=MAP_FAILED;
-    while (low_next+size<=USER_MIN) {
-        p=mmap((void *)low_next,size,prot,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0);
-        if (p!=MAP_FAILED && p!=(void *)low_next) { munmap(p,size); p=MAP_FAILED; } /* kernel without MAP_FIXED_NOREPLACE */
+    while (low_next+size<=LOW_MAX) {
+        p=map_low(low_next,size,prot);
         low_next+=size+PAGE; /* unmapped gap catches overruns */
         if (p!=MAP_FAILED) break;
     }

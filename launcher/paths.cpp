@@ -10,6 +10,9 @@
 #include <windows.h>
 #else
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #endif
 
 #include <cstdlib>
@@ -93,6 +96,24 @@ bool ExecutableDirectory(fs::path& dir) {
     return true;
 }
 #else
+#ifdef __APPLE__
+// macOS has no /proc: ask dyld for the path, then resolve symlinks like /proc/self/exe does.
+bool ExecutableDirectory(fs::path& dir) {
+    uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::string raw(size, '\0');
+    if (_NSGetExecutablePath(raw.data(), &size) != 0) {
+        return false;
+    }
+    std::error_code ec;
+    const fs::path exe = fs::canonical(fs::path(raw.c_str()), ec);
+    if (ec || !exe.has_parent_path()) {
+        return false;
+    }
+    dir = exe.parent_path();
+    return true;
+}
+#else
 bool ExecutableDirectory(fs::path& dir) {
     std::error_code ec;
     const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
@@ -102,6 +123,7 @@ bool ExecutableDirectory(fs::path& dir) {
     dir = exe.parent_path();
     return true;
 }
+#endif
 
 bool Writable(const fs::path& dir) { return access(dir.c_str(), W_OK | X_OK) == 0; }
 
