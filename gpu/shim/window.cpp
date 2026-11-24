@@ -140,6 +140,14 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title, GraphicsApi api
         window_info.type = WindowSystemType::Wayland;
         window_info.display_connection = SDL_GetPointerProperty(wp, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
         window_info.render_surface = SDL_GetPointerProperty(wp, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);
+    } else if (driver && !std::strcmp(driver, "cocoa")) {
+        // MoltenVK / KosmicKrisp make their surface from the window's CAMetalLayer (VK_EXT_metal_surface).
+        metal_view = SDL_Metal_CreateView(window);
+        window_info.type = WindowSystemType::Metal;
+        window_info.render_surface = metal_view ? SDL_Metal_GetLayer(metal_view) : nullptr;
+        if (!window_info.render_surface) {
+            ExitNoWindow("Cannot create the Metal layer for the game window", SDL_GetError());
+        }
     } else {
         UNREACHABLE_MSG("Unsupported SDL video driver {}", driver ? driver : "(none)");
     }
@@ -187,6 +195,9 @@ void WindowSDL::ApplyDisplayMode(int mode) {
 
 WindowSDL::~WindowSDL() {
     SDL_ShowCursor();
+    if (metal_view) {
+        SDL_Metal_DestroyView(metal_view);
+    }
     SDL_DestroyWindow(window);
 }
 

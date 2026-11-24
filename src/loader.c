@@ -20,6 +20,7 @@
 #include "isa_emulate.h"
 #include "lzcnt_compat.h"
 #include "text_glyphs.h"
+#include "osl_main_thread.h"
 #if defined(__x86_64__)
 #include <cpuid.h>
 #endif
@@ -849,7 +850,36 @@ static const char *command_line(int argc, char **argv) {
     return line;
 #endif
 }
+#ifdef __APPLE__
+static void run_launcher_job(void *arg) {
+    struct { const OslLauncherConfig *config; OslLauncherResult result; } *job=arg;
+    job->result=osl_launcher_run(job->config);
+}
+/* The real main is below: on macOS the loader and the guest run on a worker thread so that the
+ * process main thread can host the launcher and the window (Cocoa requires it). */
+static int osl_loader_main(int argc, char **argv);
+typedef struct { int argc; char **argv; } LoaderArgs;
+static void *loader_thread_main(void *arg) {
+    LoaderArgs *a=arg;
+    exit(osl_loader_main(a->argc,a->argv));
+    return NULL;
+}
 int main(int argc, char **argv) {
+    static LoaderArgs args;
+    args.argc=argc; args.argv=argv;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    /* Recompiled guest code nests host C++ frames with guest recursion (known gap 4): a big stack, lazily committed. */
+    pthread_attr_setstacksize(&attr,(size_t)1<<30);
+    pthread_t worker;
+    if (pthread_create(&worker,&attr,loader_thread_main,&args)) { fputs("cannot start the loader thread\n",stderr); return 1; }
+    osl_main_thread_serve();
+    return 0;
+}
+static int osl_loader_main(int argc, char **argv) {
+#else
+int main(int argc, char **argv) {
+#endif
     start_ms = monotonic_ms();
     setvbuf(stdout, NULL, _IONBF, 0);
     /* tools\build.ps1: the launcher's boot image builder on a prepared game folder, without starting anything. */
@@ -961,7 +991,14 @@ int main(int argc, char **argv) {
     if (!cpu_only && !check_imports) {
         renderer_settings_file=settings_file;
         OslLauncherConfig launcher={app0,paths.image_dir,user_dir,settings_file,log_folder,skip_launcher,force_launcher,system_usable,log_path[0] ? log_path : NULL};
+#ifdef __APPLE__
+        /* Cocoa: the launcher's SDL window must live on the process main thread (osl_main_thread.h). */
+        struct { const OslLauncherConfig *config; OslLauncherResult result; } launch={&launcher,OSL_LAUNCHER_QUIT};
+        osl_main_thread_call(run_launcher_job,&launch);
+        OslLauncherResult launched=launch.result;
+#else
         OslLauncherResult launched=osl_launcher_run(&launcher);
+#endif
         runtime_log_set_detailed(osl_detailed_logging(settings_file));
         if (launched==OSL_LAUNCHER_QUIT) { runtime_log_mark_clean_exit(); exit(0); }
         if (launched==OSL_LAUNCHER_BLOCKED) exit(1);
@@ -1316,4 +1353,7 @@ int main(int argc, char **argv) {
 #endif
 #endif
     fail("entry unexpectedly returned");
+#ifdef __APPLE__
+    return 1;
+#endif
 }

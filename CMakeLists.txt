@@ -117,7 +117,7 @@ if (WIN32)
         "${CMAKE_SOURCE_DIR}/packaging/icons/app-icon.ico;${CMAKE_SOURCE_DIR}/src/odin_sphere_leifthrasir.manifest;${CMAKE_BINARY_DIR}/generated/osl_version.h")
     set(OSL_PLATFORM_SOURCES src/compat_win.c src/runtime_log.c src/hang_watchdog.c src/odin_sphere_leifthrasir.rc)
 else()
-    set(OSL_PLATFORM_SOURCES src/runtime_log_posix.c)
+    set(OSL_PLATFORM_SOURCES src/runtime_log_posix.c src/osl_main_thread.c)
 endif()
 set(OSL_MAIN_SOURCES src/loader.c src/text_glyphs.c src/crash_report.c src/hang_report.c src/isa_emulate.c src/runtime_cheats.cpp
     ${OSL_RUNTIME_SOURCES} ${OSL_PLATFORM_SOURCES})
