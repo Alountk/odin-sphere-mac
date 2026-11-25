@@ -433,6 +433,13 @@ private:
         u32 size;
         vk::IndexType type;
     } index_bind{};
+    /// osl: index count of the list index_bind holds for a fan drawn as a list.
+    u32 fan_index_count = 0;
+    /// osl: whether the current draw is a fan that has to be drawn as a list.
+    [[nodiscard]] bool DrawsFanAsList() const;
+    /// osl: binds the list for a fan's guest indices, or for a non-indexed fan.
+    void ResolveFanIndexBuffer(VAddr address, u32 count, bool is_index16);
+    void ResolveFanSequence(u32 count);
     /// The direct draw whose vertex/index buffers BindResources may resolve early.
     struct DrawInputs {
         const GraphicsPipeline* pipeline;

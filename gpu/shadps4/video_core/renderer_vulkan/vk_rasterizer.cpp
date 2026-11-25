@@ -19,6 +19,7 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
+#include "video_core/renderer_vulkan/vk_fan_list.h"
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
 #include "osl_settings.h"
 #include "osl_threads.h"
@@ -1060,9 +1061,14 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
             ResolveIndexBuffer(index_offset);
         }
     }
+    // osl: a fan drawn as a list is indexed even when the guest draw is not.
+    const bool fan_as_list = DrawsFanAsList();
+    if (fan_as_list && !is_indexed) {
+        ResolveFanSequence(regs.num_indices);
+    }
     RefreshArenaBindings();
     EmitVertexBuffers();
-    if (is_indexed) {
+    if (is_indexed || fan_as_list) {
         EmitIndexBuffer();
     }
 
@@ -1087,13 +1093,14 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
 
     const vk::Pipeline handle = pipeline->Handle();
     const vk::Pipeline square = SquarePass(*pipeline);
-    const u32 num_indices = regs.num_indices;
+    const u32 num_indices = fan_as_list ? fan_index_count : regs.num_indices;
+    const bool draw_indexed = is_indexed || fan_as_list;
     const u32 num_instances = regs.num_instances.NumInstances();
     const u32 first_vertex = vertex_offset;
     const u32 first_instance = instance_offset;
     scheduler.Record([=](vk::CommandBuffer cmdbuf) {
         const auto draw = [&] {
-            if (is_indexed) {
+            if (draw_indexed) {
                 cmdbuf.drawIndexed(num_indices, num_instances, 0, s32(first_vertex),
                                    first_instance);
             } else {
@@ -1109,7 +1116,8 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     });
     if (FrameCapture::Active()) {
         const auto* ps = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
-        FrameCapture::Draw(vs_info.pgm_hash, ps ? ps->pgm_hash : 0, num_indices, num_instances);
+        FrameCapture::Draw(vs_info.pgm_hash, ps ? ps->pgm_hash : 0, regs.num_indices,
+                           num_instances);
         if (const auto& bc = regs.blend_control[0]; bc.enable && regs.color_buffers[0]) {
             char note[128];
             std::snprintf(note, sizeof(note), "\n  blend ps %08x idx %u: src %u dst %u func %u z %u%u",
@@ -1177,6 +1185,13 @@ void Rasterizer::DrawIndirectRecord(const GraphicsPipeline* pipeline, bool is_in
     const auto state = BeginRendering(pipeline);
 
     ResolveVertexBuffers(pipeline, nullptr);
+    if (DrawsFanAsList()) {
+        // Its counts are only known to the GPU. The game has not been seen to do this.
+        static std::atomic<bool> warned{false};
+        if (!warned.exchange(true)) {
+            LOG_WARNING(Render_Vulkan, "Indirect triangle fan cannot be rewritten: it draws wrong");
+        }
+    }
     if (is_indexed) {
         ResolveIndexBuffer(0, true);
     }
@@ -1824,6 +1839,10 @@ void Rasterizer::ResolveIndexBuffer(u32 index_offset, bool is_indirect) {
     const u64 mapped_size =
         base_address != 0 ? memory->ClampRangeSize(index_address, requested_size) : 0;
     const u32 index_buffer_size = static_cast<u32>(Common::AlignDown(mapped_size, index_size));
+    if (!is_indirect && DrawsFanAsList()) {
+        ResolveFanIndexBuffer(index_address, index_buffer_size / index_size, is_index16);
+        return;
+    }
     if (index_buffer_size != 0) {
         const auto [buffer, offset] =
             buffer_cache.ObtainBuffer(index_address, index_buffer_size, false);
@@ -1837,6 +1856,51 @@ void Rasterizer::ResolveIndexBuffer(u32 index_offset, bool is_indirect) {
         needs_barrier |= runtime.IsBufferAccessed(null_buffer, 0, null_size);
         index_bind = {null_buffer->Handle(), 0, null_size, index_type};
     }
+}
+
+bool Rasterizer::DrawsFanAsList() const {
+    const auto type = Regs().primitive_type;
+    return FansDrawnAsLists && (type == AmdGpu::PrimitiveType::TriangleFan ||
+                                type == AmdGpu::PrimitiveType::Polygon);
+}
+
+void Rasterizer::ResolveFanIndexBuffer(VAddr address, u32 count, bool is_index16) {
+    // The guest memory is read here. Indices a shader wrote exist only in the GPU buffer.
+    const u64 source_size = u64(count) * (is_index16 ? sizeof(u16) : sizeof(u32));
+    static std::atomic<bool> warned{false};
+    if (count != 0 && !warned.load(std::memory_order_relaxed) &&
+        buffer_cache.IsRegionGpuModified(address, source_size) && !warned.exchange(true)) {
+        LOG_WARNING(Render_Vulkan, "Triangle fan indices written by the GPU: stale copy used");
+    }
+    const auto& regs = Regs();
+    const bool restart = (regs.enable_primitive_restart & 1) != 0;
+    const bool last = regs.polygon_control.provoking_vtx_last != AmdGpu::ProvokingVtxLast::First &&
+                      instance.IsProvokingVertexSupported();
+    auto& stream = buffer_cache.GetStreamBuffer();
+    const u64 capacity = std::max<u64>(FanListCapacity(count), 3) * sizeof(u32);
+    const auto [data, offset] = stream.Map(capacity, sizeof(u32));
+    ASSERT_MSG(data, "Failed to map {:#x} bytes of fan indices", capacity);
+    u32* out = reinterpret_cast<u32*>(data);
+    fan_index_count =
+        is_index16 ? FanToList(reinterpret_cast<const u16*>(address), count, restart, last, out)
+                   : FanToList(reinterpret_cast<const u32*>(address), count, restart, last, out);
+    stream.Commit();
+    index_bind = {stream.Handle(), offset,
+                  std::max<u32>(fan_index_count, 3) * u32(sizeof(u32)), vk::IndexType::eUint32};
+}
+
+void Rasterizer::ResolveFanSequence(u32 count) {
+    const bool last =
+        Regs().polygon_control.provoking_vtx_last != AmdGpu::ProvokingVtxLast::First &&
+        instance.IsProvokingVertexSupported();
+    auto& stream = buffer_cache.GetStreamBuffer();
+    const u64 capacity = std::max<u64>(FanListCapacity(count), 3) * sizeof(u32);
+    const auto [data, offset] = stream.Map(capacity, sizeof(u32));
+    ASSERT_MSG(data, "Failed to map {:#x} bytes of fan indices", capacity);
+    fan_index_count = FanSequenceToList(count, last, reinterpret_cast<u32*>(data));
+    stream.Commit();
+    index_bind = {stream.Handle(), offset,
+                  std::max<u32>(fan_index_count, 3) * u32(sizeof(u32)), vk::IndexType::eUint32};
 }
 
 void Rasterizer::RefreshArenaBindings() {
@@ -3460,7 +3524,8 @@ void Rasterizer::UpdatePrimitiveState(const bool is_indexed) const {
     };
 
     const auto prim_restart =
-        (regs.enable_primitive_restart & 1) != 0 &&
+        // osl: a fan drawn as a list has its restarts applied while rewriting the indices.
+        (regs.enable_primitive_restart & 1) != 0 && !DrawsFanAsList() &&
         (instance.IsListRestartSupported() || !is_list_topology(regs.primitive_type)) &&
         (instance.IsPatchListRestartSupported() || !is_patch_list_topology(regs.primitive_type));
     ASSERT_MSG(!is_indexed || !prim_restart || regs.primitive_restart_index == 0xFFFF ||

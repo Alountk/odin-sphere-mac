@@ -255,6 +255,10 @@ target_compile_options(osl-runtime-stability-tests PRIVATE -Wall -Wextra -Werror
 
 # Focused tests of the Vulkan buffer arenas (sparse and fully resident layouts, BDA entries, migration) on fake arenas
 # (tools/test.ps1); no Vulkan device. Not part of the default build.
+add_executable(osl-fan-list-tests EXCLUDE_FROM_ALL tests/fan_list_tests.cpp)
+set_target_properties(osl-fan-list-tests PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+target_include_directories(osl-fan-list-tests PRIVATE gpu/shadps4)
+target_compile_options(osl-fan-list-tests PRIVATE -Wall -Wextra -Werror)
 add_executable(osl-buffer-arena-tests EXCLUDE_FROM_ALL tests/buffer_arena_tests.cpp)
 set_target_properties(osl-buffer-arena-tests PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_include_directories(osl-buffer-arena-tests PRIVATE gpu/shadps4)
