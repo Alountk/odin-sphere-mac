@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <span>
+#include <string>
 #include <source_location>
 #include <utility>
 #include <vector>
@@ -710,7 +711,21 @@ public:
     void BeginRendering(const RenderState& new_state);
 
     /// Ends current rendering scope.
-    void EndRendering();
+    void EndRendering(std::source_location caller = std::source_location::current());
+
+    /// osl: whether a rendering scope is open.
+    [[nodiscard]] bool IsRendering() const noexcept {
+        return is_rendering;
+    }
+
+    /// osl: why the open rendering scope is about to end (OSL_FRAME_STATS).
+    static void NotePassBreak(std::string detail);
+
+    /// osl: counts a draw of the given kind with its vertex or index count (OSL_FRAME_STATS).
+    static void NoteDraw(std::string kind, u32 vertices);
+
+    /// osl: prints the rendering scopes started per frame and why (OSL_FRAME_STATS), then resets.
+    static void ReportPassStats(u32 frames);
 
     /// Sets a function to be called on every scheduler submission.
     void SetSubmitCallback(SubmitFunc&& on_submit) {

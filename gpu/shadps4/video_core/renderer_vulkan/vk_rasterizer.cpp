@@ -1079,6 +1079,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     UpdateDynamicState(pipeline, is_indexed);
     MarkPass(pipeline, state);
     scheduler.BeginRendering(state);
+    NoteDrawKind(is_indexed ? "indexed" : "non-indexed", regs.num_indices);
 
     const auto& vs_info = pipeline->GetStage(Shader::SwStage::Vertex);
     const auto& fetch_shader = pipeline->GetFetchShader();
@@ -1216,6 +1217,7 @@ void Rasterizer::DrawIndirectRecord(const GraphicsPipeline* pipeline, bool is_in
     UpdateDynamicState(pipeline, is_indexed);
     MarkPass(pipeline, state);
     scheduler.BeginRendering(state);
+    NoteDrawKind(is_indexed ? "indirect indexed" : "indirect non-indexed", 0);
 
     ASSERT(stride == (is_indexed ? sizeof(VkDrawIndexedIndirectCommand)
                                  : sizeof(VkDrawIndirectCommand)));
@@ -3323,6 +3325,16 @@ void Rasterizer::UpdateViewportScissorState() const {
     auto& dynamic_state = scheduler.GetDynamicState();
     dynamic_state.SetViewports(viewports);
     dynamic_state.SetScissors(scissors);
+}
+
+void Rasterizer::NoteDrawKind(const char* call, u32 vertices) const {
+    if (!OslStats::enabled) {
+        return;
+    }
+    const auto& regs = Regs();
+    Scheduler::NoteDraw("prim " + std::to_string(u32(regs.primitive_type)) + " " + call +
+                            ((regs.enable_primitive_restart & 1) != 0 ? ", restart on" : ""),
+                        vertices);
 }
 
 vk::Pipeline Rasterizer::SquarePass(const GraphicsPipeline& pipeline) const {

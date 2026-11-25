@@ -164,6 +164,8 @@ private:
     void PrepareRenderState(const GraphicsPipeline* pipeline);
     RenderState BeginRendering(const GraphicsPipeline* pipeline);
     RenderState BeginRenderingFull(const GraphicsPipeline* pipeline);
+    /// osl: records the primitive type of a draw (OSL_FRAME_STATS).
+    void NoteDrawKind(const char* call, u32 vertices) const;
     /// osl: a draw continuing the open render pass with the same inputs gets the same render
     /// state (RenderStateMemo); nothing can have broken the pass in between (barriers, copies and
     /// dispatches end it).

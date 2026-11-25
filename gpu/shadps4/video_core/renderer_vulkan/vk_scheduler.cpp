@@ -6,6 +6,10 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <mutex>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #ifndef _WIN32
 #include <dlfcn.h>
@@ -81,9 +85,86 @@ static vk::PipelineStageFlags2 SharedAttachmentStages(const RenderState& a, cons
     return stages;
 }
 
+namespace {
+// osl: rendering scope diagnostics (OSL_FRAME_STATS); several schedulers share them.
+struct PassStats {
+    std::mutex mutex;
+    u64 starts = 0;
+    std::map<std::string, u64> reasons, breaks, draws;
+    std::map<std::string, u64> draw_vertices;
+    std::string last_end; ///< the call that ended the previous scope
+} pass_stats;
+
+std::string StateDifference(const RenderState& a, const RenderState& b) {
+    const auto target = [](const RenderAttachment& x, const RenderAttachment& y) {
+        return x.image == y.image && x.image_view == y.image_view;
+    };
+    bool targets = a.num_color_attachments == b.num_color_attachments &&
+                   target(a.depth_stencil_attachment, b.depth_stencil_attachment);
+    for (u32 i = 0; targets && i < a.num_color_attachments; ++i) {
+        targets = target(a.color_attachments[i], b.color_attachments[i]);
+    }
+    if (!targets) {
+        return "other attachments";
+    }
+    if (a.width != b.width || a.height != b.height || a.num_layers != b.num_layers) {
+        return "same attachments, other size";
+    }
+    return "same attachments and size, other layout or clear";
+}
+} // namespace
+
+void Scheduler::NotePassBreak(std::string detail) {
+    std::scoped_lock lock{pass_stats.mutex};
+    ++pass_stats.breaks[std::move(detail)];
+}
+
+void Scheduler::NoteDraw(std::string kind, u32 vertices) {
+    std::scoped_lock lock{pass_stats.mutex};
+    pass_stats.draw_vertices[kind] += vertices;
+    ++pass_stats.draws[std::move(kind)];
+}
+
+void Scheduler::ReportPassStats(u32 frames) {
+    std::scoped_lock lock{pass_stats.mutex};
+    const double per = frames ? 1.0 / frames : 0.0;
+    std::printf("Render passes: %.1f started/frame\n", pass_stats.starts * per);
+    const auto top = [per](const char* title, std::map<std::string, u64>& counts) {
+        std::vector<std::pair<u64, std::string>> rows;
+        for (const auto& [name, count] : counts) {
+            rows.emplace_back(count, name);
+        }
+        std::sort(rows.rbegin(), rows.rend());
+        for (size_t i = 0; i < std::min<size_t>(rows.size(), 8); ++i) {
+            std::printf("  %s %.1f/frame: %s\n", title, rows[i].first * per,
+                        rows[i].second.c_str());
+        }
+        counts.clear();
+    };
+    for (const auto& [kind, count] : pass_stats.draws) {
+        std::printf("  draws %.1f/frame (%.1f vertices each): %s\n", count * per,
+                    double(pass_stats.draw_vertices[kind]) / double(count), kind.c_str());
+    }
+    pass_stats.draws.clear();
+    pass_stats.draw_vertices.clear();
+    top("pass start", pass_stats.reasons);
+    top("barrier ending a pass", pass_stats.breaks);
+    pass_stats.starts = 0;
+}
+
 void Scheduler::BeginRendering(const RenderState& new_state) {
     if (is_rendering && render_state == new_state) {
         return;
+    }
+    if (OslStats::enabled) {
+        const std::string change = has_render_state ? StateDifference(render_state, new_state)
+                                                    : std::string{"first"};
+        const bool same = has_render_state && render_state == new_state;
+        std::scoped_lock lock{pass_stats.mutex};
+        ++pass_stats.starts;
+        ++pass_stats.reasons[is_rendering ? "state change: " + change
+                                          : "after end at " + pass_stats.last_end + " (" +
+                                                (same ? "identical state" : change) + ")"];
     }
     // Rasterization order holds only inside one rendering instance, and image barriers do not
     // count attachment writes: the next instance on the same attachment waits for them here.
@@ -179,9 +260,15 @@ void Scheduler::BeginRendering(const RenderState& new_state) {
     });
 }
 
-void Scheduler::EndRendering() {
+void Scheduler::EndRendering(std::source_location caller) {
     if (!is_rendering) {
         return;
+    }
+    if (OslStats::enabled) {
+        const std::string_view file = caller.file_name();
+        std::scoped_lock lock{pass_stats.mutex};
+        pass_stats.last_end = std::string{file.substr(file.find_last_of('/') + 1)} + ":" +
+                              std::to_string(caller.line());
     }
     is_rendering = false;
     Record([](vk::CommandBuffer cmdbuf) { cmdbuf.endRendering(); });
