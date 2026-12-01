@@ -925,6 +925,21 @@ void Runtime::FlushBarriers() {
         return;
     }
 
+    if (OslStats::enabled && scheduler.IsRendering()) {
+        std::string detail;
+        if (dep_info.memoryBarrierCount) {
+            detail = "memory " + vk::to_string(memory_barrier.srcStageMask) + " -> " +
+                     vk::to_string(memory_barrier.dstStageMask);
+        }
+        if (!image_barriers.empty()) {
+            const auto& b = image_barriers.front();
+            detail += " | " + std::to_string(image_barriers.size()) + " image, first " +
+                      vk::to_string(b.oldLayout) + " -> " + vk::to_string(b.newLayout) + " " +
+                      vk::to_string(b.srcStageMask) + " -> " + vk::to_string(b.dstStageMask);
+        }
+        Scheduler::NotePassBreak(std::move(detail));
+    }
+
     scheduler.EndRendering();
     scheduler.Record([memory = memory_barrier, has_memory = dep_info.memoryBarrierCount != 0,
                       images = scheduler.RecordData(std::span<const vk::ImageMemoryBarrier2>(

@@ -530,6 +530,7 @@ void VideoOutDriver::Flip(const Request& req) {
                         frames ? double(OslStats::reduced_draws.exchange(0)) / frames : 0.0,
                         frames ? double(OslStats::scene_draws.exchange(0)) / frames : 0.0);
             presenter->ReportCompilerStats();
+            Vulkan::Scheduler::ReportPassStats(frames);
             Vulkan::WaitDiagnostics::Report();
             // Frame pacing: spread of the guest flip intervals (judder that the mean hides).
             if (intervals.size() > 2) {

@@ -7,6 +7,7 @@
 #include "common/number_utils.h"
 #include "video_core/amdgpu/pixel_format.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
+#include "video_core/renderer_vulkan/vk_fan_list.h"
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -120,7 +121,9 @@ vk::PrimitiveTopology PrimitiveType(AmdGpu::PrimitiveType type) {
         return vk::PrimitiveTopology::eTriangleList;
     case AmdGpu::PrimitiveType::TriangleFan:
     case AmdGpu::PrimitiveType::Polygon:
-        return vk::PrimitiveTopology::eTriangleFan;
+        // osl: the rasterizer rewrites these draws' indices where fans are drawn as lists.
+        return Vulkan::FansDrawnAsLists ? vk::PrimitiveTopology::eTriangleList
+                                        : vk::PrimitiveTopology::eTriangleFan;
     case AmdGpu::PrimitiveType::TriangleStrip:
         return vk::PrimitiveTopology::eTriangleStrip;
     case AmdGpu::PrimitiveType::QuadStrip:

@@ -164,6 +164,8 @@ private:
     void PrepareRenderState(const GraphicsPipeline* pipeline);
     RenderState BeginRendering(const GraphicsPipeline* pipeline);
     RenderState BeginRenderingFull(const GraphicsPipeline* pipeline);
+    /// osl: records the primitive type of a draw (OSL_FRAME_STATS).
+    void NoteDrawKind(const char* call, u32 vertices) const;
     /// osl: a draw continuing the open render pass with the same inputs gets the same render
     /// state (RenderStateMemo); nothing can have broken the pass in between (barriers, copies and
     /// dispatches end it).
@@ -431,6 +433,13 @@ private:
         u32 size;
         vk::IndexType type;
     } index_bind{};
+    /// osl: index count of the list index_bind holds for a fan drawn as a list.
+    u32 fan_index_count = 0;
+    /// osl: whether the current draw is a fan that has to be drawn as a list.
+    [[nodiscard]] bool DrawsFanAsList() const;
+    /// osl: binds the list for a fan's guest indices, or for a non-indexed fan.
+    void ResolveFanIndexBuffer(VAddr address, u32 count, bool is_index16);
+    void ResolveFanSequence(u32 count);
     /// The direct draw whose vertex/index buffers BindResources may resolve early.
     struct DrawInputs {
         const GraphicsPipeline* pipeline;
