@@ -342,6 +342,27 @@ void TestBuildMetadata() {
     }
 }
 
+// The macOS app carries recompiled code for one executable only, so it must offer and accept that build alone.
+void TestPlayableBuilds() {
+    const std::span<const GameBuild> playable = PlayableBuilds();
+#ifdef __APPLE__
+    CHECK(playable.size() == 1);
+    CHECK(playable.data() == SupportedBuilds().data());
+    CHECK(std::string(playable[0].label) == "CUSA05083 1.00 USA");
+    const std::string needed = DescribeInstall(InstallStatus::kUnsupportedBuild).text;
+    CHECK(needed.find("CUSA05083 1.00 USA") != std::string::npos);
+    for (const GameBuild& build : SupportedBuilds().subspan(1)) {
+        CHECK(SupportedBuildsText().find(build.label) != std::string::npos);
+        CHECK(PlayableBuildsText().find(build.label) == std::string::npos);
+        CHECK(needed.find(build.label) == std::string::npos);
+    }
+    CHECK(PlayableBuildsText() == "CUSA05083 1.00 USA");
+#else
+    CHECK(playable.size() == SupportedBuilds().size());
+    CHECK(PlayableBuildsText() == SupportedBuildsText());
+#endif
+}
+
 void TestSfoIdentity() {
     const std::filesystem::path dir = TempDir("sfo");
     const std::filesystem::path sfo = dir / "param.sfo";
@@ -915,9 +936,8 @@ void TestOptionsAndInstall() {
         const InstallMessage message = DescribeInstall(status);
         CHECK(!message.title.empty() && !message.text.empty());
     }
-    CHECK(DescribeInstall(InstallStatus::kWrongVersion).text.find("CUSA05083 1.00 USA") != std::string::npos);
-    CHECK(DescribeInstall(InstallStatus::kWrongVersion).text.find("CUSA01290 1.02 Japan") != std::string::npos);
-    CHECK(DescribeInstall(InstallStatus::kWrongGame).text.find("CUSA01290 1.02 Japan") != std::string::npos);
+    CHECK(DescribeInstall(InstallStatus::kWrongVersion).text.find(PlayableBuildsText()) != std::string::npos);
+    CHECK(DescribeInstall(InstallStatus::kWrongGame).text.find(PlayableBuildsText()) != std::string::npos);
 }
 
 // Graphics card: the launcher's list (no Automatic row), the card a saved value selects, and the Vulkan device a
@@ -6322,6 +6342,7 @@ int main(int argc, char** argv) {
     TestPlacementSettings();
     TestCrashReportReachesSessionLog();
     TestMapExecutableRejectsMalformedFiles();
+    TestPlayableBuilds();
     TestHongKongBuild();
     TestUsa101Identity();
     TestUsa101Layering();

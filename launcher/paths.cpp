@@ -65,7 +65,7 @@ bool IsBuildTreeExecutableDir(const fs::path& exe_dir) {
 
 Paths ResolvePaths(const PathRequest& request, const fs::path& exe_dir) {
     const Defaults defaults = DefaultsFor(exe_dir);
-    const GamePaths active = ActiveBuildPaths(defaults.roots);
+    const GamePaths active = ActiveBuildPaths(defaults.roots, PlayableBuilds());
     Paths paths;
     if (request.boot.empty()) {
         paths.image_dir = active.image_dir;

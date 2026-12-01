@@ -95,7 +95,7 @@ int ScancodeOf(ImGuiKey key) {
 
 std::string GameFilesHelp() {
     return TrValue("Select your own legally obtained Odin Sphere Leifthrasir package (.pkg). Supported: " +
-                   SupportedBuildsText() +
+                   PlayableBuildsText() +
                    ". The game is unpacked into the game folder next to the program (about 4 GB). No game files are "
                    "included. Reinstalling keeps your saves and settings.");
 }
@@ -272,7 +272,7 @@ std::string StatusDetail(GameFileState state) {
 }
 
 GameCheck CheckAndLog(const GamePaths& paths) {
-    const GameCheck check = CheckGameFiles(paths);
+    const GameCheck check = CheckGameFiles(paths, PlayableBuilds());
     Log("game files in %s: %s%s%s%s", Utf8(paths.app0).c_str(), StateName(check.state), check.detail.empty() ? "" : " (",
         check.detail.c_str(), check.detail.empty() ? "" : ")");
     if (check.build) {
@@ -758,7 +758,7 @@ private:
                     task.Progress(static_cast<long long>(done), static_cast<long long>(total));
                     return !task.cancelled();
                 };
-                *outcome = InstallGame(source, roots, hooks);
+                *outcome = InstallGame(source, roots, hooks, PlayableBuilds());
                 return outcome->ok() ? std::string() : std::string(DescribeInstall(outcome->status).title);
             });
         if (started) {
@@ -788,7 +788,7 @@ private:
             if (!outcome->report.empty()) {
                 std::printf("%s", outcome->report.c_str());
             }
-            paths_ = ActiveBuildPaths(RootsOf(paths_));
+            paths_ = ActiveBuildPaths(RootsOf(paths_), PlayableBuilds());
             Recheck();
             if (trophy_page_) {
                 trophy_page_->Invalidate();
