@@ -625,7 +625,7 @@ extern "C" int osl_game_build(const char* image_dir, OslGameBuild* out) {
 
 extern "C" int osl_check_game(const char* app0, const char* image_dir, char* detail, size_t detail_size) {
     const osl::GamePaths paths{osl::PathFromUtf8(app0 ? app0 : ""), osl::PathFromUtf8(image_dir ? image_dir : "")};
-    const osl::GameCheck check = osl::CheckGameFiles(paths);
+    const osl::GameCheck check = osl::CheckGameFiles(paths, osl::PlayableBuilds());
     if (detail && detail_size) {
         std::snprintf(detail, detail_size, "%s", check.detail.c_str());
     }
@@ -652,7 +652,8 @@ extern "C" int osl_install_game(const char* package, const char* app0, const cha
     };
     const osl::GamePaths paths{osl::PathFromUtf8(app0 ? app0 : ""), osl::PathFromUtf8(image_dir ? image_dir : "")};
     const osl::InstallResult result =
-        osl::InstallGame(osl::PathFromUtf8(package ? package : ""), osl::RootsOf(paths), hooks);
+        osl::InstallGame(osl::PathFromUtf8(package ? package : ""), osl::RootsOf(paths), hooks,
+                         osl::PlayableBuilds());
     const osl::InstallMessage message = osl::DescribeInstall(result.status);
     std::printf("%s: %s. %s\n", result.ok() ? "Installed" : "Install failed", message.title.c_str(),
                 message.text.c_str());

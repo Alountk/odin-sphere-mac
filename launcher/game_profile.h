@@ -120,6 +120,12 @@ const GameBuild* BuildWithEboot(const GameBuild& build, std::string_view sha256,
 
 std::string SupportedBuildsText();
 
+// The builds this program can actually run. The macOS app carries code recompiled from one eboot.bin (the first build),
+// so only that build is playable there; elsewhere the game's own code runs and every supported build is. The app passes
+// this to its readiness, install and active-build checks; SupportedBuilds stays the full table of known releases.
+std::span<const GameBuild> PlayableBuilds();
+std::string PlayableBuildsText();
+
 // Files every complete game folder has, whatever the build. The build's data and extra files are required too.
 inline constexpr const char* kSharedGameFiles[] = {
     "eboot.bin",

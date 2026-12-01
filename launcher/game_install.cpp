@@ -866,10 +866,14 @@ InstallMessage DescribeInstall(InstallStatus status) {
         return {"Not a game folder", "Select the folder that contains eboot.bin, sce_module and sce_sys."};
     case InstallStatus::kWrongGame:
         return {"Unsupported game package",
-                "This is not a supported Odin Sphere Leifthrasir package. Supported: " + SupportedBuildsText() + "."};
+                "This is not a supported Odin Sphere Leifthrasir package. Supported: " + PlayableBuildsText() + "."};
     case InstallStatus::kWrongVersion:
-        return {"Different version of Odin Sphere Leifthrasir", "This port supports " + SupportedBuildsText() + "."};
+        return {"Different version of Odin Sphere Leifthrasir", "This port supports " + PlayableBuildsText() + "."};
     case InstallStatus::kUnsupportedBuild:
+#ifdef __APPLE__
+        return {"This version cannot run on macOS",
+                "This app contains the game code of " + PlayableBuildsText() + " only. Install that version."};
+#endif
         return {"Unsupported Odin Sphere Leifthrasir build",
                 "This version is not supported yet. Diagnostic information was written to the log. Please send the "
                 "latest log when reporting this version."};

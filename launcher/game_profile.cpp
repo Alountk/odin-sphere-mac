@@ -368,12 +368,31 @@ bool SameLayer(const PackageLayer& a, const PackageLayer& b) {
            a.update == b.update;
 }
 
+std::string BuildsText(std::span<const GameBuild> builds) {
+    std::string text;
+    for (size_t i = 0; i < builds.size(); ++i) {
+        if (i > 0) {
+            text += i + 1 == builds.size() ? " and " : ", ";
+        }
+        text += builds[i].label;
+    }
+    return text;
+}
+
 constexpr TextLanguage kDefaultLanguage{"english", "English", 1};
 
 } // namespace
 
 std::span<const GameBuild> SupportedBuilds() {
     return kGameBuilds;
+}
+
+std::span<const GameBuild> PlayableBuilds() {
+#ifdef __APPLE__
+    return SupportedBuilds().first(1); // the build whose eboot.bin the app's code was recompiled from
+#else
+    return SupportedBuilds();
+#endif
 }
 
 std::span<const TextLanguage> TextLanguagesOf(const GameBuild* build) {
@@ -467,15 +486,11 @@ const GameBuild* BuildWithEboot(const GameBuild& build, std::string_view sha256,
 }
 
 std::string SupportedBuildsText() {
-    const std::span<const GameBuild> builds = SupportedBuilds();
-    std::string text;
-    for (size_t i = 0; i < builds.size(); ++i) {
-        if (i > 0) {
-            text += i + 1 == builds.size() ? " and " : ", ";
-        }
-        text += builds[i].label;
-    }
-    return text;
+    return BuildsText(SupportedBuilds());
+}
+
+std::string PlayableBuildsText() {
+    return BuildsText(PlayableBuilds());
 }
 
 } // namespace osl

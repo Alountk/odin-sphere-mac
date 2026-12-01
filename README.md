@@ -82,25 +82,20 @@ Odin Sphere Leifthrasir is the work of a small studio. If you enjoy it here, ple
 | **Mac** | Apple Silicon (M1 or newer) |
 | **macOS** | 26 (Tahoe) or newer. The graphics driver is built on Metal 4. |
 | **Disk** | About 4 GB free for the installed game |
-| **Game** | Your own legally obtained Odin Sphere Leifthrasir PS4 package (`.pkg`) of a supported build |
+| **Game** | Your own legally obtained Odin Sphere Leifthrasir PS4 package (`.pkg`), USA `CUSA05083` version 1.00 |
 
 ## Your package
 
 The launcher installs the game from a **decrypted PS4 `.pkg`** that you own. It reads the package, checks it, and unpacks it into the game folder. The `.pkg` itself is only read, and you can delete it afterwards.
 
-| Region | Title ID | Versions |
-|---|---|---|
-| USA | `CUSA05083` | 1.00, 1.01 |
-| Japan | `CUSA01290` | 1.00, 1.02 |
-| Europe | `CUSA05262` | 1.00, 1.01 |
-| Hong Kong / Asia | `CUSA03873` | 1.00 |
+**Only USA `CUSA05083` version 1.00 runs on macOS.** The app does not execute the x86-64 code of the installed game: it carries that code already translated to arm64, and the translation was made from this one `eboot.bin`. Another edition or version has a different `eboot.bin`, so the launcher refuses to install it. The PC port this project is based on supports more editions; that support does not carry over to this app.
 
-The launcher checks the Title ID, Content ID and versions in the package before unpacking anything, and the `eboot.bin` hash before installing the result. An update (USA 1.01, Japan 1.02, Europe 1.01) is laid over the base package of its own region, so install the base first and then the update. Any other version is refused.
+The launcher checks the package before unpacking anything, and the `eboot.bin` hash before installing the result.
 
 > [!WARNING]
 > **A package encrypted for a PS4 console can't be unpacked**, here or on a PC. The port doesn't decrypt anything and doesn't download the game.
 
-**Verified on macOS so far:** USA `CUSA05083` 1.00 (the first chapter was played through). The other builds are supported by the PC port and should work, but they haven't been run on a Mac.
+**Verified on macOS so far:** USA `CUSA05083` 1.00, played in game, including loading an existing save.
 
 ## Getting started
 
@@ -162,7 +157,7 @@ The differences with the PC port are small and contained: the recompiled code, t
 | `.app` + disk image, self-contained | ✅ (empty-environment launch verified) |
 | Later chapters, long sessions | ⚠️ not tested yet |
 | Gamepad and audio devices on macOS | ⚠️ not verified |
-| Other regions and the 1.01/1.02 updates | ⚠️ supported by the PC port, not run on a Mac |
+| Other regions and the 1.01/1.02 updates | ⛔ not supported on macOS |
 | Updates from inside the launcher | ⛔ off on macOS (no update feed yet) |
 
 Known gaps: some rarely used instructions in the game's code are still unsupported by the recompiler, and the fiber switch and host callbacks into guest code have not been exercised. Detailed notes live in [`odd/HANDOFF.md`](odd/HANDOFF.md) and the working log in [`odd/tasks/odin-sphere-mac.md`](odd/tasks/odin-sphere-mac.md).
