@@ -163,6 +163,12 @@ The differences with the PC port are small and contained: the recompiled code, t
 
 Known gaps: some rarely used instructions in the game's code are still unsupported by the recompiler, and the fiber switch and host callbacks into guest code have not been exercised. Detailed notes live in [`odd/HANDOFF.md`](odd/HANDOFF.md) and the working log in [`odd/tasks/odin-sphere-mac.md`](odd/tasks/odin-sphere-mac.md).
 
+## Roadmap
+
+1. **Europe edition (`CUSA05262`) on macOS.** The next priority.
+2. Check the first start on a clean Mac: no Homebrew, no Xcode command line tools, 8 GB of memory (a macOS virtual machine in UTM can do it). Not urgent.
+3. Later chapters and long sessions, gamepad and audio devices on macOS, an update feed for the launcher.
+
 ## Building from source
 
 You need Xcode with the command line tools and Homebrew. In short:
