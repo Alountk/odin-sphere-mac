@@ -418,7 +418,7 @@ std::span<const GameBuild> PlayableBuilds() {
         }();
         return builds;
     }
-    return SupportedBuilds().first(1); // the build whose eboot.bin the app's code was recompiled from
+    return SupportedBuilds().first(1); // the build whose eboot.bin the linked code was recompiled from
 #else
     return SupportedBuilds();
 #endif

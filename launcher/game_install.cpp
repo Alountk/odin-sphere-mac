@@ -872,7 +872,7 @@ InstallMessage DescribeInstall(InstallStatus status) {
     case InstallStatus::kUnsupportedBuild:
 #ifdef __APPLE__
         return {"This version cannot run on macOS",
-                "This app contains the game code of " + PlayableBuildsText() + " only. Install that version."};
+                "This app runs only " + PlayableBuildsText() + ". Install a supported version."};
 #endif
         return {"Unsupported Odin Sphere Leifthrasir build",
                 "This version is not supported yet. Diagnostic information was written to the log. Please send the "

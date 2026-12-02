@@ -121,8 +121,10 @@ const GameBuild* BuildWithEboot(const GameBuild& build, std::string_view sha256,
 
 std::string SupportedBuildsText();
 
-// The builds this program can actually run. The macOS app carries code recompiled from one eboot.bin (the first build),
-// so only that build is playable there; elsewhere the game's own code runs and every supported build is. The app passes
+// The builds this program can actually run. The macOS app with the game linked in carries code recompiled from one
+// eboot.bin (the first build), so only that build is playable there; the macOS app that translates the game on the
+// player's Mac runs the builds marked runs_translated_on_device; elsewhere the game's own code runs and every supported
+// build is. The app passes
 // this to its readiness, install and active-build checks; SupportedBuilds stays the full table of known releases.
 std::span<const GameBuild> PlayableBuilds();
 // True when the app builds the game on the player's Mac (macOS, OSL_GAME_DYLIB): it can then run every build listed in
