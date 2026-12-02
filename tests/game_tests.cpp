@@ -342,21 +342,41 @@ void TestBuildMetadata() {
     }
 }
 
-// The macOS app carries recompiled code for one executable only, so it must offer and accept that build alone.
+// The macOS app with the game linked in carries recompiled code for one executable only, so it must offer and accept
+// that build alone. The app that builds the game on the player's Mac can also run the builds listed in
+// PlayableBuilds(): the USA 1.00 and the Europe 1.00.
 void TestPlayableBuilds() {
     const std::span<const GameBuild> playable = PlayableBuilds();
 #ifdef __APPLE__
-    CHECK(playable.size() == 1);
-    CHECK(playable.data() == SupportedBuilds().data());
+    const bool on_device = BuildsAreTranslatedOnDevice();
+#ifdef OSL_GAME_DYLIB
+    CHECK(on_device); // the build that translates the game on the player's Mac must say so
+#else
+    CHECK(!on_device);
+#endif
+    CHECK(playable.size() == (on_device ? 2u : 1u));
     CHECK(std::string(playable[0].label) == "CUSA05083 1.00 USA");
+    CHECK(on_device == (playable.size() == 2 && std::string(playable[1].label) == "CUSA05262 1.00 Europe"));
+    const std::string expected = on_device ? "CUSA05083 1.00 USA and CUSA05262 1.00 Europe" : "CUSA05083 1.00 USA";
     const std::string needed = DescribeInstall(InstallStatus::kUnsupportedBuild).text;
     CHECK(needed.find("CUSA05083 1.00 USA") != std::string::npos);
-    for (const GameBuild& build : SupportedBuilds().subspan(1)) {
+    for (const GameBuild& build : SupportedBuilds()) {
+        const bool is_playable = std::string(build.label) == "CUSA05083 1.00 USA" ||
+                                 (on_device && std::string(build.label) == "CUSA05262 1.00 Europe");
         CHECK(SupportedBuildsText().find(build.label) != std::string::npos);
-        CHECK(PlayableBuildsText().find(build.label) == std::string::npos);
-        CHECK(needed.find(build.label) == std::string::npos);
+        CHECK((PlayableBuildsText().find(build.label) != std::string::npos) == is_playable);
+        CHECK((needed.find(build.label) != std::string::npos) == is_playable);
     }
-    CHECK(PlayableBuildsText() == "CUSA05083 1.00 USA");
+    CHECK(PlayableBuildsText() == expected);
+    // Each playable build is a copy of its table entry: same files, same executable hash.
+    for (const GameBuild& build : playable) {
+        bool same = false;
+        for (const GameBuild& supported : SupportedBuilds()) {
+            same = same || (std::string(supported.label) == build.label &&
+                            std::string(supported.eboot_sha256) == build.eboot_sha256 && supported.data_files.data() == build.data_files.data());
+        }
+        CHECK(same);
+    }
 #else
     CHECK(playable.size() == SupportedBuilds().size());
     CHECK(PlayableBuildsText() == SupportedBuildsText());
