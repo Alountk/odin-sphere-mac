@@ -39,6 +39,10 @@ add_library(osl_launcher_core STATIC bookshelf.c boot_image.cpp build_diagnostic
     ${PROJECT_SOURCE_DIR}/src/trophies/trophy_pack.cpp ${PROJECT_SOURCE_DIR}/src/trophies/trophy_runtime.cpp
     ${PROJECT_SOURCE_DIR}/src/trophies/trophy_service.cpp ${PROJECT_SOURCE_DIR}/src/trophies/trophy_store.cpp
     ${PROJECT_SOURCE_DIR}/src/trophies/trophy_view.cpp ${PROJECT_SOURCE_DIR}/src/trophies/trp_archive.cpp)
+# The on-device game build (translate, compile and link the player's own game): macOS only.
+if (APPLE)
+    target_sources(osl_launcher_core PRIVATE game_build.cpp)
+endif()
 target_include_directories(osl_launcher_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/gpu/shim)
 target_link_libraries(osl_launcher_core PUBLIC trg_core SDL3::SDL3 osl_keys PRIVATE ZLIB::ZLIB)
 target_compile_definitions(osl_launcher_core PRIVATE OSL_PORT_VERSION="${OSL_PORT_VERSION}")
@@ -197,6 +201,15 @@ target_compile_definitions(osl-bug-report-tests PRIVATE OSL_SOURCE_DIR="${PROJEC
 target_link_libraries(osl-bug-report-tests PRIVATE osl_launcher_core)
 set_target_properties(osl-bug-report-tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_compile_options(osl-bug-report-tests PRIVATE -Wall -Wextra)
+
+# The on-device game build with a stand-in translator and the real command line tools; no window, macOS only.
+if (APPLE)
+    add_executable(osl-game-build-tests EXCLUDE_FROM_ALL ../tests/game_build_tests.cpp)
+    target_compile_definitions(osl-game-build-tests PRIVATE OSL_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    target_link_libraries(osl-game-build-tests PRIVATE osl_launcher_core)
+    set_target_properties(osl-game-build-tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    target_compile_options(osl-game-build-tests PRIVATE -Wall -Wextra -Werror)
+endif()
 
 # Unsupported-build diagnostics on synthetic data, plus the local game folders and packages when present; no window.
 add_executable(osl-build-diagnostics-tests EXCLUDE_FROM_ALL ../tests/build_diagnostics_tests.cpp)
