@@ -135,7 +135,8 @@ if(APPLE)
     target_link_libraries(osl_launcher PUBLIC "-framework CoreGraphics")
 endif()
 if (OSL_GAME_DYLIB)
-    target_compile_definitions(osl_launcher PRIVATE OSL_GAME_DYLIB=1)
+    # The core holds the build table (game_profile.cpp), which decides which builds are playable; the tests see it too.
+    target_compile_definitions(osl_launcher_core PUBLIC OSL_GAME_DYLIB=1)
 endif()
 
 # Windows: the helper that replaces the program after the launcher exits. It runs alone from a temporary folder,

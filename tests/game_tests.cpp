@@ -349,6 +349,11 @@ void TestPlayableBuilds() {
     const std::span<const GameBuild> playable = PlayableBuilds();
 #ifdef __APPLE__
     const bool on_device = BuildsAreTranslatedOnDevice();
+#ifdef OSL_GAME_DYLIB
+    CHECK(on_device); // the build that translates the game on the player's Mac must say so
+#else
+    CHECK(!on_device);
+#endif
     CHECK(playable.size() == (on_device ? 2u : 1u));
     CHECK(std::string(playable[0].label) == "CUSA05083 1.00 USA");
     CHECK(on_device == (playable.size() == 2 && std::string(playable[1].label) == "CUSA05262 1.00 Europe"));
