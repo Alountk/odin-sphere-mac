@@ -54,6 +54,7 @@ struct Manifest {
     std::string key;
     uintmax_t size = 0;
     std::string hash;
+    std::string game; // the prepared game folder's name, one per installed edition: a library is kept for each
 };
 
 std::optional<Manifest> ReadManifest(const fs::path& dir) {
@@ -63,10 +64,14 @@ std::optional<Manifest> ReadManifest(const fs::path& dir) {
     if (!(file >> tag_key >> manifest.key >> tag_library >> manifest.size >> manifest.hash) || tag_key != "key" || tag_library != "library") {
         return std::nullopt;
     }
+    std::string tag_game;
+    if (file >> tag_game >> manifest.game && tag_game != "game") {
+        manifest.game.clear();
+    }
     return manifest;
 }
 
-bool WriteManifest(const fs::path& dir, const std::string& key) {
+bool WriteManifest(const fs::path& dir, const std::string& key, const std::string& game) {
     std::error_code ec;
     const uintmax_t size = fs::file_size(dir / kLibraryFile, ec);
     const std::string hash = HashFile(dir / kLibraryFile);
@@ -74,7 +79,7 @@ bool WriteManifest(const fs::path& dir, const std::string& key) {
         return false;
     }
     std::ofstream file(dir / kManifestFile, std::ios::trunc);
-    file << "key " << key << "\nlibrary " << size << " " << hash << "\n";
+    file << "key " << key << "\nlibrary " << size << " " << hash << "\ngame " << game << "\n";
     return static_cast<bool>(file.flush());
 }
 
@@ -213,16 +218,21 @@ GameBuildResult EnsureGameLibrary(const GameLibraryInputs& inputs, const GameBui
     if (!result.ok()) {
         return result;
     }
-    if (!WriteManifest(dir, check.key)) {
+    if (!WriteManifest(dir, check.key, inputs.app0.filename().string())) {
         fs::remove_all(dir, ec); // without its record the library would only be rebuilt next time
         result.status = GameBuildStatus::kWriteFailed;
         result.detail = "cannot record the translated library in " + dir.string();
         result.library.clear();
         return result;
     }
-    // Libraries made for other inputs are of no use any more.
+    // Libraries made for other inputs of this same game are of no use any more; those of another installed edition stay.
+    const std::string game = inputs.app0.filename().string();
     for (const auto& entry : fs::directory_iterator(inputs.cache_root, ec)) {
-        if (entry.path() != dir) {
+        if (entry.path() == dir) {
+            continue;
+        }
+        const std::optional<Manifest> other = ReadManifest(entry.path());
+        if (!other || other->game.empty() || other->game == game) {
             fs::remove_all(entry.path(), ec);
         }
     }

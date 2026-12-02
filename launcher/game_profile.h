@@ -80,6 +80,7 @@ struct GameBuild {
     TextLanguageMode text_mode;
     const char* merged_sfo_version = nullptr; // VERSION of a complete (gd) package of the finished APP_VER; needs no base
     std::span<const KnownEntryProfile> prompt_profiles = {}; // button art taken without verified source blocks
+    bool runs_translated_on_device = false; // the translator has been tried on this executable (macOS, OSL_GAME_DYLIB)
 };
 
 // The supported builds, USA first.
@@ -124,6 +125,9 @@ std::string SupportedBuildsText();
 // so only that build is playable there; elsewhere the game's own code runs and every supported build is. The app passes
 // this to its readiness, install and active-build checks; SupportedBuilds stays the full table of known releases.
 std::span<const GameBuild> PlayableBuilds();
+// True when the app builds the game on the player's Mac (macOS, OSL_GAME_DYLIB): it can then run every build listed in
+// PlayableBuilds(), not only the one an executable was linked with.
+bool BuildsAreTranslatedOnDevice();
 std::string PlayableBuildsText();
 
 // Files every complete game folder has, whatever the build. The build's data and extra files are required too.

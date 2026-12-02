@@ -196,6 +196,31 @@ void TestChangedInputsRebuildAndCleanUp() {
     CHECK(entries == 1);
 }
 
+// Two installed editions (USA and Europe) each keep their own library; a change to one only replaces that one's.
+void TestTwoGamesKeepTheirLibraries() {
+    Fixture f("game-library-two");
+    GameLibraryInputs other = f.inputs;
+    other.app0 = f.dir / "app0-europe";
+    WriteText(other.app0 / "eboot.bin", "europe eboot bytes");
+    WriteText(other.app0 / "sce_module" / "libc.prx", "libc bytes");
+    WriteText(other.app0 / "sce_module" / "libSceFios2.prx", "fios2 bytes");
+    const GameBuildResult usa = EnsureGameLibrary(f.inputs);
+    const GameBuildResult europe = EnsureGameLibrary(other);
+    CHECK(usa.ok() && europe.ok());
+    CHECK(usa.library != europe.library);
+    CHECK(CheckGameLibrary(f.inputs).state == GameLibraryState::kReady); // not removed by the other build
+    CHECK(CheckGameLibrary(other).state == GameLibraryState::kReady);
+    const size_t runs = f.TranslatorRuns();
+    CHECK(EnsureGameLibrary(f.inputs).ok() && EnsureGameLibrary(other).ok());
+    CHECK(f.TranslatorRuns() == runs); // both found in the cache, nothing translated again
+    // The USA game changes: its old library goes, the Europe one stays.
+    WriteText(f.inputs.app0 / "eboot.bin", "usa eboot changed");
+    const GameBuildResult changed = EnsureGameLibrary(f.inputs);
+    CHECK(changed.ok());
+    CHECK(!fs::exists(usa.library.parent_path()));
+    CHECK(CheckGameLibrary(other).state == GameLibraryState::kReady);
+}
+
 void TestFailedBuildLeavesTheCacheAsItWas() {
     Fixture f("game-library-failed");
     const GameBuildResult first = EnsureGameLibrary(f.inputs);
@@ -246,6 +271,7 @@ int main() {
     TestBuildsOnceThenUsesTheCache();
     TestDamagedLibraryIsRebuilt();
     TestChangedInputsRebuildAndCleanUp();
+    TestTwoGamesKeepTheirLibraries();
     TestFailedBuildLeavesTheCacheAsItWas();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

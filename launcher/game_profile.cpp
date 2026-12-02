@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string_view>
+#include <vector>
 
 namespace osl {
 namespace {
@@ -221,6 +222,9 @@ constexpr GameBuild kGameBuilds[] = {
         kUsaLanguages,
         ExecutableMapping::kTable,
         TextLanguageMode::kSelectable,
+        nullptr,
+        {},
+        true,
     },
     {
         "CUSA05083",
@@ -298,6 +302,9 @@ constexpr GameBuild kGameBuilds[] = {
         kEuLanguages,
         ExecutableMapping::kTable,
         TextLanguageMode::kSelectable,
+        nullptr,
+        {},
+        true,
     },
     {
         "CUSA05262",
@@ -387,8 +394,30 @@ std::span<const GameBuild> SupportedBuilds() {
     return kGameBuilds;
 }
 
+bool BuildsAreTranslatedOnDevice() {
+#if defined(__APPLE__) && defined(OSL_GAME_DYLIB)
+    return true;
+#else
+    return false;
+#endif
+}
+
 std::span<const GameBuild> PlayableBuilds() {
 #ifdef __APPLE__
+    if (BuildsAreTranslatedOnDevice()) {
+        // The game is translated from the player's own files, so every build whose executable the translator has been
+        // tried on is playable: the USA 1.00 and the Europe 1.00 (same libc and Fios2, a slightly different eboot.bin).
+        static const std::vector<GameBuild> builds = [] {
+            std::vector<GameBuild> list;
+            for (const GameBuild& build : SupportedBuilds()) {
+                if (build.runs_translated_on_device) {
+                    list.push_back(build);
+                }
+            }
+            return list;
+        }();
+        return builds;
+    }
     return SupportedBuilds().first(1); // the build whose eboot.bin the app's code was recompiled from
 #else
     return SupportedBuilds();
