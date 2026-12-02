@@ -11,6 +11,11 @@
 extern "C" {
 #endif
 
+/* Names the library with the translated game (libosl_game.dylib, built on the player's Mac) that recomp_prepare loads.
+ * Only a build with OSL_GAME_DYLIB uses it; the path must stay valid until recomp_prepare returns. Without a call, the
+ * OSL_GAME_LIBRARY environment variable names it. */
+void recomp_set_game_library(const char *path);
+
 /* Idempotent. Registers the recompiled eboot entry table (when one is linked in), the
  * image bounds for foreign-call diagnostics and the generic host-service handler. */
 void recomp_prepare(void *image, uint64_t size);
