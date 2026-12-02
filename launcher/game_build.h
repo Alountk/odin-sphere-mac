@@ -23,6 +23,7 @@ enum class GameBuildStatus {
     kCompileFailed,
     kLinkFailed,
     kWriteFailed,
+    kGameFilesUnreadable, // a module of the game could not be read (game_library.h)
 };
 
 struct GameToolchain {
@@ -36,6 +37,11 @@ std::optional<GameToolchain> FindGameToolchain();
 
 // How many compilers to run at once: one per core, but each needs about 1.6 GB and about 3 GB stay free for the system.
 int ChooseCompileJobs(int cores, uint64_t memory_bytes);
+
+// What changes the translated library besides the game and the translator: the compiler (its --version text) and the
+// way it is run. Part of the cache key (game_library.h).
+std::string GameToolchainVersion(const GameToolchain& toolchain);
+const char* GameBuildRecipe();
 
 struct GameModule {
     std::string name;            // "eboot", "libc" or "fios2": the shards are <name>_NNN.cpp

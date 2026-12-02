@@ -32,6 +32,9 @@
 #include "controller_prompts.h"
 #include "game_files.h"
 #include "game_install.h"
+#if defined(OSL_GAME_DYLIB)
+#include "game_library.h"
+#endif
 #include "header_art.h"
 #include "host.h"
 #include "incident_page.h"
@@ -63,8 +66,57 @@
 // Dear ImGui's SDL3 backend; it is not declared in its header.
 ImGuiKey ImGui_ImplSDL3_KeyEventToImGuiKey(SDL_Keycode keycode, SDL_Scancode scancode);
 
+#if defined(OSL_GAME_DYLIB)
+extern "C" void recomp_set_game_library(const char* path); // src/recomp_host.cpp
+#endif
+
 namespace osl {
 namespace {
+
+#if defined(OSL_GAME_DYLIB)
+// The translated game library is prepared on this Mac (game_library.h). OSL_GAME_LIBRARY names one directly (development).
+bool GameLibraryOverridden() {
+    const char* path = std::getenv("OSL_GAME_LIBRARY");
+    return path && *path;
+}
+
+std::filesystem::path GameLibraryExeDir() {
+    const char* base = SDL_GetBasePath();
+    return base ? std::filesystem::path(base) : std::filesystem::path();
+}
+
+std::filesystem::path GameLibraryCacheRoot(const OslLauncherConfig& config, const GamePaths& paths) {
+    if (config.user_dir && *config.user_dir) {
+        return PathFromUtf8(config.user_dir).parent_path() / "translated";
+    }
+    return paths.app0.parent_path().parent_path().parent_path() / "translated";
+}
+
+// True, with the loader told where it is, when the library for the installed game is already built and intact.
+bool GameLibraryAlreadyBuilt(const OslLauncherConfig& config, const GamePaths& paths) {
+    if (GameLibraryOverridden()) {
+        return true;
+    }
+    const std::optional<GameTools> tools = FindGameTools(GameLibraryExeDir());
+    const std::optional<GameToolchain> toolchain = FindGameToolchain();
+    if (!tools || !toolchain) {
+        return false;
+    }
+    GameLibraryInputs inputs;
+    inputs.app0 = paths.app0;
+    inputs.translator = tools->translator;
+    inputs.runtime_dir = tools->runtime_dir;
+    inputs.cache_root = GameLibraryCacheRoot(config, paths);
+    inputs.toolchain = *toolchain;
+    inputs.compiler_version = GameToolchainVersion(*toolchain);
+    const GameLibraryCheck check = CheckGameLibrary(inputs);
+    if (check.state != GameLibraryState::kReady) {
+        return false;
+    }
+    recomp_set_game_library(check.library.string().c_str());
+    return true;
+}
+#endif
 
 ImVec4 PaletteColor(int red, int green, int blue, float alpha = 1.0f) {
     return ImVec4(red / 255.0f, green / 255.0f, blue / 255.0f, alpha);
@@ -397,6 +449,9 @@ private:
         UseTextLanguageOf(settings_);
         TrackPlacement();
         PollInstall();
+#if defined(OSL_GAME_DYLIB)
+        PollGameLibrary();
+#endif
         PollPrompts();
         updater_->Poll();
         if (play_.starting() && ImGui::GetTime() - play_started_ >= kPlayFeedbackSeconds) {
@@ -504,7 +559,17 @@ private:
         if (files_ == GameFileState::kValid && !GraphicsUsable()) {
             return;
         }
-        const bool busy = install_.running() || prompts_.running();
+#if defined(OSL_GAME_DYLIB)
+        if (files_ == GameFileState::kValid && !library_ready_ && !GameLibraryOverridden()) {
+            StartGameLibrary();
+            return;
+        }
+#endif
+        const bool busy = install_.running() || prompts_.running()
+#if defined(OSL_GAME_DYLIB)
+                          || library_.running()
+#endif
+            ;
         switch (play_.Request(busy, files_ == GameFileState::kValid, [this] { return launcher_->Save(); })) {
         case PlayRequest::kStarting:
             play_started_ = ImGui::GetTime();
@@ -697,6 +762,17 @@ private:
             ui.Help(install_failure_text_.c_str());
             ui.Spacer(4);
         }
+#if defined(OSL_GAME_DYLIB)
+        if (!library_failure_.empty()) {
+            ui.Spacer(4);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().warn_dot);
+            ImGui::TextUnformatted(Tr(library_failure_.c_str()));
+            ImGui::PopStyleColor();
+            ui.Help(library_failure_text_.c_str());
+            ui.Spacer(4);
+        }
+        ui.TaskProgress(library_);
+#endif
         const std::string files_help = GameFilesHelp();
         ui.Row("Game files", files_help.c_str());
         if (!ui.TaskProgress(install_)) {
@@ -789,6 +865,9 @@ private:
                 std::printf("%s", outcome->report.c_str());
             }
             paths_ = ActiveBuildPaths(RootsOf(paths_), PlayableBuilds());
+#if defined(OSL_GAME_DYLIB)
+            library_ready_ = false; // other game files: the library is checked again at the next Play
+#endif
             Recheck();
             if (trophy_page_) {
                 trophy_page_->Invalidate();
@@ -811,6 +890,90 @@ private:
         install_failure_text_ = message.text;
         launcher_->SetStatus(TrValue("Install failed: " + Tr(install_failure_)), 8.0);
     }
+
+#if defined(OSL_GAME_DYLIB)
+    // Play translates and compiles the installed game for this Mac the first time (or when the game, the tools or the
+    // compiler changed), then starts it. The result is kept in the data folder.
+    void StartGameLibrary() {
+        if (library_.running() || install_.running() || prompts_.running()) {
+            return;
+        }
+        library_failure_.clear();
+        library_failure_text_.clear();
+        library_outcome_ = std::make_shared<GameBuildResult>();
+        const std::optional<GameTools> tools = FindGameTools(GameLibraryExeDir());
+        GameLibraryInputs base;
+        base.app0 = paths_.app0;
+        base.cache_root = GameLibraryCacheRoot(config_, paths_);
+        if (tools) {
+            base.translator = tools->translator;
+            base.runtime_dir = tools->runtime_dir;
+        }
+        const bool started = library_.Start(
+            "Checking the game for this Mac...",
+            [outcome = library_outcome_, base, have_tools = tools.has_value()](trg::Task& task) {
+                const auto fail = [&](GameBuildStatus status, const char* detail) {
+                    outcome->status = status;
+                    outcome->detail = detail;
+                    return DescribeGameBuild(status).title;
+                };
+                if (!have_tools) {
+                    return fail(GameBuildStatus::kTranslateFailed, "the translator was not found next to the app");
+                }
+                const std::optional<GameToolchain> toolchain = FindGameToolchain();
+                if (!toolchain) {
+                    return fail(GameBuildStatus::kNoToolchain, "the Xcode command line tools were not found");
+                }
+                GameLibraryInputs inputs = base;
+                inputs.toolchain = *toolchain;
+                inputs.compiler_version = GameToolchainVersion(*toolchain);
+                GameBuildHooks hooks;
+                hooks.phase = [&task](const char* phase) {
+                    const std::string name = phase;
+                    task.SetLabel(name == "translating" ? "Translating the game for this Mac (first time only)..."
+                                  : name == "compiling" ? "Compiling the game for this Mac (first time only, a few minutes)..."
+                                                        : "Finishing...");
+                    task.Progress(0, 0);
+                };
+                hooks.progress = [&task](uint64_t done, uint64_t total) {
+                    task.Progress(static_cast<long long>(done), static_cast<long long>(total));
+                };
+                hooks.cancelled = [&task] { return task.cancelled(); };
+                *outcome = EnsureGameLibrary(inputs, hooks);
+                return outcome->ok() ? std::string() : DescribeGameBuild(outcome->status).title;
+            });
+        if (started) {
+            Log("preparing the translated game library");
+        }
+    }
+
+    void PollGameLibrary() {
+        if (library_.Finish() == trg::Task::State::kIdle) {
+            return;
+        }
+        const std::shared_ptr<GameBuildResult> outcome = std::move(library_outcome_);
+        if (!outcome) {
+            return;
+        }
+        if (outcome->ok()) {
+            recomp_set_game_library(outcome->library.string().c_str());
+            library_ready_ = true;
+            Log("translated game library ready: %s", outcome->library.string().c_str());
+            RequestPlay();
+            return;
+        }
+        const GameBuildMessage message = DescribeGameBuild(outcome->status);
+        if (outcome->status == GameBuildStatus::kCancelled) {
+            Log("preparing the translated game library cancelled");
+            launcher_->SetStatus(Tr(message.title) + ". " + TrValue(message.text), 6.0);
+            return;
+        }
+        Log("preparing the translated game library failed: %s (%s)", message.title.c_str(), outcome->detail.c_str());
+        library_failure_ = message.title;
+        library_failure_text_ = message.text;
+        launcher_->SetStatus(TrValue(Tr(message.title)), 8.0);
+    }
+#endif
 
     const Display* SelectedDisplay() const { return DisplayForSetting(displays_, settings_.GetInt(kMonitorKey, 1)); }
 
@@ -1352,6 +1515,13 @@ private:
     double play_started_ = 0.0;
     std::shared_ptr<InstallResult> outcome_;
     trg::Task install_;
+#if defined(OSL_GAME_DYLIB)
+    std::shared_ptr<GameBuildResult> library_outcome_;
+    trg::Task library_;
+    bool library_ready_ = false;
+    std::string library_failure_;
+    std::string library_failure_text_;
+#endif
     PromptStyle prompts_installed_ = PromptStyle::kPlayStation;
     std::shared_ptr<PromptsResult> prompts_outcome_;
     trg::Task prompts_;
@@ -1414,7 +1584,13 @@ extern "C" OslLauncherResult osl_launcher_run(const OslLauncherConfig* config) {
     const bool ready = check.state == GameFileState::kValid;
     const bool show_setting = settings.GetBool(kShowLauncherKey, true);
     const bool shift = ShiftHeldAtStart() || config->force_show != 0;
-    if (!LauncherWanted(ready, show_setting, shift, config->skip_once != 0)) {
+#if defined(OSL_GAME_DYLIB)
+    // Without a prepared game library the launcher opens (like with the game files missing) so the preparation shows.
+    const bool playable = ready && GameLibraryAlreadyBuilt(*config, paths);
+#else
+    const bool playable = ready;
+#endif
+    if (!LauncherWanted(playable, show_setting, shift, config->skip_once != 0)) {
         Log("skipped (show_launcher %s%s)", show_setting ? "on" : "off", config->skip_once ? ", skip requested" : "");
         return PlayOrExplain(*config);
     }

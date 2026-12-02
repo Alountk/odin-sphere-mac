@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <cstdlib>
+#include <string>
 #if defined(OSL_RECOMP_DYLIB)
 #include <dlfcn.h>
 #endif
@@ -20,13 +21,13 @@
 // it. The library finds the runtime (dcp::rt::*) in this executable, which exports it.
 namespace {
 using RegisterFn = void (*)(unsigned long long, unsigned long long);
-const char *g_library_path = nullptr;
+std::string g_library_path;  // set by recomp_set_game_library; empty: OSL_GAME_LIBRARY
 void *g_library = nullptr;
 RegisterFn g_register_eboot, g_register_libc, g_register_fios2;
 
 void load_game_library() {
     if (g_library) return;
-    const char *path = g_library_path ? g_library_path : std::getenv("OSL_GAME_LIBRARY");
+    const char *path = !g_library_path.empty() ? g_library_path.c_str() : std::getenv("OSL_GAME_LIBRARY");
     if (!path || !*path) {
         std::fprintf(stderr, "recomp: no translated game library was given\n");
         return;
@@ -160,7 +161,7 @@ void recomp_enter_guest(void *image, uint64_t entry_off, void *params, void (*ex
 
 void recomp_set_game_library(const char *path) {
 #if defined(OSL_RECOMP_DYLIB)
-    g_library_path = path;
+    g_library_path = path ? path : "";
 #else
     (void)path;
 #endif

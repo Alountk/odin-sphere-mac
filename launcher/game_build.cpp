@@ -23,6 +23,8 @@ constexpr uint64_t kGiB = 1ull << 30;
 constexpr uint64_t kMinFreeBytes = kGiB; // shards (~130 MB), objects (~120 MB) and the library, with room to spare
 constexpr size_t kDetailBytes = 4000;
 constexpr const char* kLibraryName = "libosl_game.dylib";
+// Changes whenever the way shards are compiled or linked changes, so cached libraries made the old way are rebuilt.
+constexpr const char* kRecipe = "game-build-1 c++20 O2 NDEBUG arm64 macos26.0 dynamic_lookup";
 
 struct ProcessResult {
     int exit_code = -1; // -1: could not start, -2: stopped by the caller
@@ -145,6 +147,13 @@ std::optional<GameToolchain> FindGameToolchain() {
     }
     return toolchain;
 }
+
+std::string GameToolchainVersion(const GameToolchain& toolchain) {
+    const ProcessResult run = RunProcess({toolchain.clangxx.string(), "--version"}, {});
+    return Trim(run.output) + "\n" + toolchain.sdk.string();
+}
+
+const char* GameBuildRecipe() { return kRecipe; }
 
 int ChooseCompileJobs(int cores, uint64_t memory_bytes) {
     constexpr uint64_t kReserve = 3 * kGiB;
