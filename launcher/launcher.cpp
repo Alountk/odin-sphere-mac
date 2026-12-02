@@ -800,6 +800,9 @@ private:
             ui.Help(library_failure_text_.c_str());
             ui.Spacer(4);
         }
+        if (ready && !library_.running() && !library_ready_) {
+            DrawToolsNotice(ui);
+        }
         if (library_.running()) {
             ui.Row("Preparing the game", "First start only: your Mac builds the game from your files. It takes a few minutes.");
             DrawTask(library_, "##library");
@@ -926,6 +929,36 @@ private:
 #if defined(OSL_GAME_DYLIB)
     // Play translates and compiles the installed game for this Mac the first time (or when the game, the tools or the
     // compiler changed), then starts it. The result is kept in the data folder.
+    // The first Play compiles the game with the Xcode command line tools. When they are missing, say so before Play and
+    // offer to start their installation (the system opens its own dialog). Checked once, then every few seconds while
+    // they are missing, so the notice goes away when the installation finishes.
+    void DrawToolsNotice(trg::Ui& ui) {
+        if (library_cached_ == -1) {
+            library_cached_ = GameLibraryAlreadyBuilt(config_, paths_) ? 1 : 0;
+        }
+        if (library_cached_ == 1) {
+            return;
+        }
+        const double now = ImGui::GetTime();
+        if (tools_missing_ == -1 || (tools_missing_ == 1 && now - tools_checked_at_ > 3.0)) {
+            tools_missing_ = FindGameToolchain() ? 0 : 1;
+            tools_checked_at_ = now;
+        }
+        if (tools_missing_ != 1) {
+            return;
+        }
+        ui.Row("Xcode command line tools",
+               "Needed once, to prepare the game on this Mac the first time you play. Install them now; Play will work "
+               "when they are ready.");
+        if (ImGui::Button(Tr("Install the tools..."), ImVec2(-FLT_MIN, 0))) {
+            // Opens the system's installer dialog and returns at once. Terminal: xcode-select --install.
+            if (std::system("/usr/bin/xcode-select --install >/dev/null 2>&1 &") != 0) {
+                Log("could not start xcode-select --install");
+            }
+            tools_checked_at_ = now;
+        }
+    }
+
     void StartGameLibrary() {
         if (library_.running() || install_.running() || prompts_.running()) {
             return;
@@ -1551,6 +1584,9 @@ private:
     std::shared_ptr<GameBuildResult> library_outcome_;
     trg::Task library_;
     bool library_ready_ = false;
+    int library_cached_ = -1;   // -1 not looked at yet, 0 no, 1 yes (the cached library exists)
+    int tools_missing_ = -1;    // -1 not looked at yet, 0 present, 1 missing
+    double tools_checked_at_ = 0.0;
     std::string library_failure_;
     std::string library_failure_text_;
 #endif
