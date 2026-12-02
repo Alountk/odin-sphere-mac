@@ -2,6 +2,8 @@
 
 Objective: the app translates the player's own game on their Mac, so a distributed build carries no translated game code. Branch `feat/on-device-translation` (from `spike/on-device-llvm`; spike data in `on-device-translation.md`). Delivery: ask-on-risk (chain strategy pending). Runners: the standalone `recomp/` CTest suite and `osl-tests`. Forecast: about 2500 authored changed lines.
 
+Superseded on 2026-12-02 by `on-device-build.md` (compile on the player's Mac instead of embedding LLVM). Nothing below is built.
+
 ## Specs
 - S1: "que la propia app traduzca el juego": a build with the new option translates the installed game at run time, with no developer tools on the player's Mac.
 - S2: "incluir LLVM": LLVM ships inside the app. The app keeps running on macOS 26.0 and links nothing from Homebrew.
@@ -24,3 +26,4 @@ Objective: the app translates the player's own game on their Mac, so a distribut
 ## Log
 - L1 (2026-12-01): after the spike ("todo perfecto"), to the question about the kernel list the user asked "podemos continuar así de momento, no? en el repo original que hicieron, no me acuerdo". The original (upstream/main dff2aba as last fetched) runs the game's x86-64 code directly and ships per-version tables of executable positions and some original bytes. To "¿Empezamos esa integración, aceptando la lista de forma provisional?" the user answered "dale".
 - L2 (2026-12-01, finding): Homebrew LLVM 23.1.6 static libraries have minos 27.2 and need z3, zstd, zlib and libxml2; the app declares LSMinimumSystemVersion 26.0. Hence T1.
+- L3 (2026-12-02): after the stop, the user chose to adopt opencrown-mac's approach ("si"); this plan is replaced by `on-device-build.md`. Option B stays recorded as an alternative.
