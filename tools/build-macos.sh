@@ -6,6 +6,8 @@
 #
 #   tools/build-macos.sh             build build/cmake/macos-arm64/bin/odin_sphere_leifthrasir
 #   tools/build-macos.sh --release   build build/cmake/macos-arm64-release/... (Release)
+#   tools/build-macos.sh --game-dylib  build build/cmake/macos-arm64-dylib/...: the game is not linked in; the
+#                                      player's Mac translates and compiles it on first Play. The one to distribute.
 #   tools/build-macos.sh --clean     delete the configuration's build folder first
 #   tools/build-macos.sh --test      also build and run the focused and feature tests (headless)
 #
@@ -13,13 +15,14 @@
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 config=RelWithDebInfo
-clean=0 test=0 release=0
+clean=0 test=0 release=0 game_dylib=0
 while (($#)); do
     case $1 in
         --release) release=1 config=Release ;;
         --clean) clean=1 ;;
+        --game-dylib) game_dylib=1 ;;
         --test) test=1 ;;
-        -h|--help) sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -35,6 +38,7 @@ arch=${OSL_ARCH:-arm64} # Mach-O target arch: native arm64 by default (D6); x86_
 case $arch in arm64|x86_64) ;; *) die "Unsupported OSL_ARCH '$arch' (expected arm64 or x86_64)" ;; esac
 build_dir=$root/build/cmake/macos-$arch
 ((release)) && build_dir=$root/build/cmake/macos-$arch-release
+((game_dylib)) && build_dir=$root/build/cmake/macos-$arch-dylib
 
 # x86_64: link against the static dependency prefix built by tools/deps-macos-x86_64.sh (Homebrew's dylibs are
 # arm64-only and ld64 ignores them). Resolution order decides which find_package/pkg-config result wins, so the
@@ -92,6 +96,8 @@ done < "$root/gpu/deps.txt"
 reconfigure=0 fresh_cache=0
 if ! grep -qs "CMAKE_BUILD_TYPE:STRING=$config" "$build_dir/CMakeCache.txt" || [[ ! -f $build_dir/build.ninja ]]; then
     reconfigure=1
+elif ((game_dylib)) && ! grep -qs "OSL_GAME_DYLIB:BOOL=ON" "$build_dir/CMakeCache.txt"; then
+    reconfigure=1
 elif ((use_deps_prefix)) && ! grep -qs "deps-x86_64" "$build_dir/CMakeCache.txt"; then
     reconfigure=1 fresh_cache=1
 fi
@@ -99,12 +105,16 @@ if ((reconfigure)); then
     step 'Configuring'
     fresh=()
     if ((fresh_cache)); then fresh=(--fresh); fi
+    game_flags=()
+    if ((game_dylib)); then game_flags+=(-DOSL_GAME_DYLIB=ON); fi
     cmake ${fresh[@]+"${fresh[@]}"} -S "$root" -B "$build_dir" -G Ninja -DCMAKE_BUILD_TYPE=$config \
+        ${game_flags[@]+"${game_flags[@]}"} \
         -DCMAKE_C_COMPILER="$cc" -DCMAKE_CXX_COMPILER="$cxx" \
         -DCMAKE_OSX_ARCHITECTURES="$arch" ${deps_cmake_flags[@]+"${deps_cmake_flags[@]}"}
 fi
 step 'Building'
 targets=(odin_sphere_leifthrasir)
+((game_dylib)) && targets+=(dcp_recompile)
 feature_tests=(osl-cheats-tests osl-text-tests osl-ui-text-tests osl-bug-report-tests osl-build-diagnostics-tests
                osl-runtime-stability-tests osl-runtime-overlay-tests osl-launcher-asset-tests osl-frame-pacing-tests
                osl-renderer-selection-tests osl-buffer-arena-tests osl-update-network-tests osl-opengl-backend-tests

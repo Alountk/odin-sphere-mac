@@ -81,14 +81,15 @@ Odin Sphere Leifthrasir is the work of a small studio. If you enjoy it here, ple
 |---|---|
 | **Mac** | Apple Silicon (M1 or newer) |
 | **macOS** | 26 (Tahoe) or newer. The graphics driver is built on Metal 4. |
-| **Disk** | About 4 GB free for the installed game |
+| **Disk** | About 4 GB free for the installed game, plus about 1 GB for the translated game |
+| **Tools** | The Xcode command line tools (`xcode-select --install`), used once to compile your copy of the game. No Homebrew or CMake. |
 | **Game** | Your own legally obtained Odin Sphere Leifthrasir PS4 package (`.pkg`), USA `CUSA05083` version 1.00 |
 
 ## Your package
 
 The launcher installs the game from a **decrypted PS4 `.pkg`** that you own. It reads the package, checks it, and unpacks it into the game folder. The `.pkg` itself is only read, and you can delete it afterwards.
 
-**Only USA `CUSA05083` version 1.00 runs on macOS.** The app does not execute the x86-64 code of the installed game: it carries that code already translated to arm64, and the translation was made from this one `eboot.bin`. Another edition or version has a different `eboot.bin`, so the launcher refuses to install it. The PC port this project is based on supports more editions; that support does not carry over to this app.
+**Only USA `CUSA05083` version 1.00 runs on macOS.** The app does not execute the x86-64 code of the installed game: the first time you press Play, your Mac translates your copy to arm64 and compiles it (a few minutes, once; it needs the Xcode command line tools, `xcode-select --install`). The translation is tied to this one `eboot.bin`. Another edition or version has a different `eboot.bin`, so the launcher refuses to install it. The PC port this project is based on supports more editions; that support does not carry over to this app.
 
 The launcher checks the package before unpacking anything, and the `eboot.bin` hash before installing the result.
 
@@ -142,7 +143,7 @@ To keep everything somewhere else (for example an external drive), start the pro
 
 The PS4's processor and a PC's share an instruction set (x86-64), so on a PC the game's machine code can run as it is. An Apple Silicon Mac is different: its processor is arm64. Rosetta 2 could translate the code on the fly, but Apple is phasing it out (full support ends with macOS 27), so this port translates the game **ahead of time** instead.
 
-1. **Static recompilation.** A recompiler (`recomp/`, MIT, shared with [opencrown-mac](https://github.com/Alountk/OpenCrown-MAC)) reads the game's own executable and the system libraries it uses, and generates arm64 code for them. It runs once, on your own copy, on your machine. The result is never distributed.
+1. **Static recompilation.** A recompiler (`recomp/`, MIT, shared with [opencrown-mac](https://github.com/Alountk/OpenCrown-MAC)) reads the game's own executable and the system libraries it uses, and generates arm64 code for them. It runs on your own copy, on your machine: the app carries the recompiler, not its output, and the first Play translates and compiles the game into your data folder. The result is never distributed, and a distributed build is checked to hold none of it (`tools/check-bundle-no-game-code.sh`).
 2. **The loader and the PS4 libraries.** The recompiled game runs inside saulob's loader. Whenever it asks the "PS4" for something (open a file, play a sound, read the pad, save, draw a frame), the request goes to the port's own implementation of that library.
 3. **The renderer.** The game hands over PS4 GPU command lists. A video core derived from shadPS4 turns them into Vulkan, decoding the PS4's tiled textures and shaders on the way. **KosmicKrisp**, a Mesa driver, runs that Vulkan on Metal.
 
@@ -162,17 +163,23 @@ The differences with the PC port are small and contained: the recompiled code, t
 
 Known gaps: some rarely used instructions in the game's code are still unsupported by the recompiler, and the fiber switch and host callbacks into guest code have not been exercised. Detailed notes live in [`odd/HANDOFF.md`](odd/HANDOFF.md) and the working log in [`odd/tasks/odin-sphere-mac.md`](odd/tasks/odin-sphere-mac.md).
 
+## Roadmap
+
+1. **Europe edition (`CUSA05262`) on macOS.** The next priority.
+2. Check the first start on a clean Mac: no Homebrew, no Xcode command line tools, 8 GB of memory (a macOS virtual machine in UTM can do it). Not urgent.
+3. Later chapters and long sessions, gamepad and audio devices on macOS, an update feed for the launcher.
+
 ## Building from source
 
 You need Xcode with the command line tools and Homebrew. In short:
 
 ```sh
-tools/build-macos.sh                                       # the app
+tools/build-macos.sh --game-dylib                          # the app to distribute: no game code inside
 tools/build-kosmickrisp.sh                                 # the Vulkan driver, built from Mesa
-tools/package-macos.sh --icd-dir build/kosmickrisp --dmg   # the .app and the .dmg in dist/
+tools/package-macos.sh --build-dir build/cmake/macos-arm64-dylib --icd-dir build/kosmickrisp --dmg   # the .app and the .dmg in dist/
 ```
 
-The recompiled game modules are generated from your own copy with `build/recomp/dcp_recompile` and are never committed. The full steps are in [docs/BUILD.md](docs/BUILD.md) and [docs/MACOS.md](docs/MACOS.md); the choice of graphics path is explained in [docs/ADR-0001-VULKAN-ON-MACOS.md](docs/ADR-0001-VULKAN-ON-MACOS.md).
+The translated game is generated from your own copy (by the app on first Play, or by hand with `dcp_recompile`) and is never committed. Packaging refuses a bundle that holds any of it; `--allow-game-code` packages a build with the game linked in for use on your own Mac only. The full steps are in [docs/BUILD.md](docs/BUILD.md) and [docs/MACOS.md](docs/MACOS.md); the choice of graphics path is explained in [docs/ADR-0001-VULKAN-ON-MACOS.md](docs/ADR-0001-VULKAN-ON-MACOS.md).
 
 ## FAQ
 

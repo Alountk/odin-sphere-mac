@@ -3,9 +3,13 @@
 #
 # The bundle carries every non-system dylib the executable needs plus the Vulkan driver
 # (KosmicKrisp, ADR-0001) in Frameworks, with its ICD manifest in Resources/vulkan.
-# It never contains game data: the user installs their own PKG from the launcher.
+# It never contains game data: the user installs their own PKG from the launcher. It must not contain code translated
+# from the game either: build with -DOSL_GAME_DYLIB=ON (tools/build-macos.sh --game-dylib) so the player's Mac translates
+# and compiles their own copy on first Play. tools/check-bundle-no-game-code.sh proves it on the finished bundle, and
+# this script refuses a bundle that fails it. --allow-game-code lets a build with the shards linked in be packaged for
+# local use only; it cannot be combined with --dmg.
 #
-# Usage: tools/package-macos.sh [--build-dir DIR] [--out DIR] [--icd-dir DIR] [--dmg]
+# Usage: tools/package-macos.sh [--build-dir DIR] [--out DIR] [--icd-dir DIR] [--dmg] [--allow-game-code]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,10 +27,14 @@ while [[ $# -gt 0 ]]; do
     --out) OUT_DIR="$2"; shift 2 ;;
     --icd-dir) ICD_DIR="$2"; shift 2 ;;
     --dmg) MAKE_DMG=1; shift ;;
+    --allow-game-code) ALLOW_GAME_CODE=1; shift ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
 
+if [[ "${ALLOW_GAME_CODE:-0}" == "1" && "${MAKE_DMG:-0}" == "1" ]]; then
+  echo "--allow-game-code is for local use only and cannot make a disk image" >&2; exit 2
+fi
 EXE="$BUILD_DIR/bin/$EXE_NAME"
 [[ -x "$EXE" ]] || { echo "missing $EXE (build first: tools/build-macos.sh)" >&2; exit 1; }
 RECOMP_TOOL="$BUILD_DIR/bin/dcp_recompile"
@@ -137,6 +145,17 @@ while read -r f; do
 done < <(find "$APP" -type f \( -name '*.dylib' -o -name "$EXE_NAME" -o -name dcp_recompile \))
 [[ $bad -eq 0 ]] || exit 1
 codesign --verify --deep --strict "$APP"
+
+# No code translated from the game may be in a bundle that can be shared.
+if ! "$ROOT/tools/check-bundle-no-game-code.sh" "$APP"; then
+  if [[ "${ALLOW_GAME_CODE:-0}" == "1" ]]; then
+    echo "WARNING: this bundle holds translated game code: use it on this Mac only, never share it" >&2
+  else
+    echo "refusing to package it. Build with -DOSL_GAME_DYLIB=ON, or pass --allow-game-code for local use" >&2
+    rm -rf "$APP"
+    exit 1
+  fi
+fi
 echo "bundle ready: $APP ($(du -sh "$APP" | cut -f1))"
 
 # Optional disk image (--dmg): the .app plus an Applications shortcut, compressed.
