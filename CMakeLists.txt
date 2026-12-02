@@ -71,14 +71,22 @@ add_subdirectory(launcher)
 # the x86_64 differential build runs the eboot natively and stays untouched (T10.c).
 if (OSL_TARGET_ARCH MATCHES "^(arm64|aarch64)$")
     add_subdirectory(recomp)
+    # The translated game as a library built on the player's Mac (launcher/game_build.cpp) instead of shards linked in:
+    # the distributable build carries no code translated from the game (odd/tasks/on-device-build.md).
+    option(OSL_GAME_DYLIB "Load the translated game from a library built on the player's Mac" OFF)
     file(GLOB OSL_RECOMP_SHARDS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/build/recomp-eboot/*.cpp")
-    list(LENGTH OSL_RECOMP_SHARDS OSL_RECOMP_SHARD_COUNT)
-    message(STATUS "Recompiled eboot shards: ${OSL_RECOMP_SHARD_COUNT}")
     # Linked system modules, recompiled from the user's own sce_module/*.prx (link order: libc, then Fios2).
     file(GLOB OSL_RECOMP_LIBC_SHARDS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/build/recomp-libc/*.cpp")
     file(GLOB OSL_RECOMP_FIOS2_SHARDS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/build/recomp-fios2/*.cpp")
+    if (OSL_GAME_DYLIB)
+        set(OSL_RECOMP_SHARDS "")
+        set(OSL_RECOMP_LIBC_SHARDS "")
+        set(OSL_RECOMP_FIOS2_SHARDS "")
+    endif()
+    list(LENGTH OSL_RECOMP_SHARDS OSL_RECOMP_SHARD_COUNT)
     list(LENGTH OSL_RECOMP_LIBC_SHARDS OSL_RECOMP_LIBC_COUNT)
     list(LENGTH OSL_RECOMP_FIOS2_SHARDS OSL_RECOMP_FIOS2_COUNT)
+    message(STATUS "Recompiled eboot shards: ${OSL_RECOMP_SHARD_COUNT}")
 endif()
 
 set(OSL_RUNTIME_SOURCES
@@ -161,6 +169,12 @@ if (TARGET dcp_rt)
         target_compile_definitions(odin_sphere_leifthrasir PRIVATE OSL_RECOMP_FIOS2=1)
     endif()
     target_link_libraries(odin_sphere_leifthrasir PRIVATE dcp_rt)
+    if (OSL_GAME_DYLIB)
+        # The library calls the runtime by name, and nothing in the executable references all of it: keep all of
+        # dcp_rt and export it (the library binds to the executable's symbols when it is loaded).
+        target_compile_definitions(odin_sphere_leifthrasir PRIVATE OSL_RECOMP_DYLIB=1)
+        target_link_options(odin_sphere_leifthrasir PRIVATE "LINKER:-force_load,$<TARGET_FILE:dcp_rt>" LINKER:-export_dynamic)
+    endif()
     if (OSL_RECOMP_SHARD_COUNT GREATER 0)
         target_compile_definitions(odin_sphere_leifthrasir PRIVATE OSL_RECOMP_EBOOT=1)
     endif()

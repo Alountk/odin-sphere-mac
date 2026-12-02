@@ -6,21 +6,82 @@
 
 #include <cstdio>
 #include <cstdint>
+#include <cstdlib>
+#if defined(OSL_RECOMP_DYLIB)
+#include <dlfcn.h>
+#endif
 
 #include "dcp_rt.h"
 #include "dcp_dispatch.h"
 #include "dcp_foreign.h"
 
+#if defined(OSL_RECOMP_DYLIB)
+// The translated game is a library built on the player's Mac (launcher/game_build.cpp); the entry points are looked up in
+// it. The library finds the runtime (dcp::rt::*) in this executable, which exports it.
+namespace {
+using RegisterFn = void (*)(unsigned long long, unsigned long long);
+const char *g_library_path = nullptr;
+void *g_library = nullptr;
+RegisterFn g_register_eboot, g_register_libc, g_register_fios2;
+
+void load_game_library() {
+    if (g_library) return;
+    const char *path = g_library_path ? g_library_path : std::getenv("OSL_GAME_LIBRARY");
+    if (!path || !*path) {
+        std::fprintf(stderr, "recomp: no translated game library was given\n");
+        return;
+    }
+    // RTLD_NOW: an unresolved runtime symbol fails here, with its name, instead of in the middle of the game.
+    g_library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!g_library) {
+        std::fprintf(stderr, "recomp: cannot load %s: %s\n", path, dlerror());
+        return;
+    }
+    g_register_eboot = (RegisterFn)dlsym(g_library, "dcp_register_eboot");
+    g_register_libc = (RegisterFn)dlsym(g_library, "dcp_register_libc");
+    g_register_fios2 = (RegisterFn)dlsym(g_library, "dcp_register_fios2");
+    std::printf("recomp: loaded the translated game library %s\n", path);
+}
+}  // namespace
+#define OSL_HAVE_EBOOT (g_register_eboot != nullptr)
+#define OSL_HAVE_LIBC (g_register_libc != nullptr)
+#define OSL_HAVE_FIOS2 (g_register_fios2 != nullptr)
+#define OSL_REGISTER_EBOOT(b, n) g_register_eboot(b, n)
+#define OSL_REGISTER_LIBC(b, n) g_register_libc(b, n)
+#define OSL_REGISTER_FIOS2(b, n) g_register_fios2(b, n)
+#else
 #if defined(OSL_RECOMP_EBOOT)
 // Defined by the recompiled eboot shards (build/recomp-eboot/eboot_table.cpp).
 extern "C" void dcp_register_eboot(unsigned long long img_base, unsigned long long img_size);
 #endif
-
 #if defined(OSL_RECOMP_LIBC)
 extern "C" void dcp_register_libc(unsigned long long img_base, unsigned long long img_size);
 #endif
 #if defined(OSL_RECOMP_FIOS2)
 extern "C" void dcp_register_fios2(unsigned long long img_base, unsigned long long img_size);
+#endif
+static void load_game_library() {}
+#if defined(OSL_RECOMP_EBOOT)
+#define OSL_HAVE_EBOOT true
+#define OSL_REGISTER_EBOOT(b, n) dcp_register_eboot(b, n)
+#else
+#define OSL_HAVE_EBOOT false
+#define OSL_REGISTER_EBOOT(b, n) ((void)0)
+#endif
+#if defined(OSL_RECOMP_LIBC)
+#define OSL_HAVE_LIBC true
+#define OSL_REGISTER_LIBC(b, n) dcp_register_libc(b, n)
+#else
+#define OSL_HAVE_LIBC false
+#define OSL_REGISTER_LIBC(b, n) ((void)0)
+#endif
+#if defined(OSL_RECOMP_FIOS2)
+#define OSL_HAVE_FIOS2 true
+#define OSL_REGISTER_FIOS2(b, n) dcp_register_fios2(b, n)
+#else
+#define OSL_HAVE_FIOS2 false
+#define OSL_REGISTER_FIOS2(b, n) ((void)0)
+#endif
 #endif
 extern "C" uintptr_t runtime_guest_tls_base(void);  // runtime_thread.c (macOS): the host thread's guest TCB
 
@@ -54,13 +115,12 @@ void recomp_prepare(void *image, uint64_t size) {
     static bool done = false;  // idempotent: the loader may call this again on re-entry
     if (done) return;
     done = true;
-#if defined(OSL_RECOMP_EBOOT)
-    dcp_register_eboot((unsigned long long)(uintptr_t)image, (unsigned long long)size);
-#else
-    (void)image;
-    (void)size;
-    std::fprintf(stderr, "recomp: warning: no recompiled eboot linked yet\n");
-#endif
+    load_game_library();
+    if (OSL_HAVE_EBOOT) {
+        OSL_REGISTER_EBOOT((unsigned long long)(uintptr_t)image, (unsigned long long)size);
+    } else {
+        std::fprintf(stderr, "recomp: warning: no recompiled eboot linked yet\n");
+    }
     dcp::rt::set_foreign_diagnostics((dcp::rt::u64)(uintptr_t)image, (dcp::rt::u64)size);
     dcp::rt::install_generic_foreign();
     std::printf("recomp: registered the eboot image (%llu bytes) and the host-service handler\n",
@@ -69,14 +129,15 @@ void recomp_prepare(void *image, uint64_t size) {
 
 void recomp_register_module(unsigned index, void *base, uint64_t size) {
     const unsigned long long b = (unsigned long long)(uintptr_t)base, n = (unsigned long long)size;
-    switch (index) {
-#if defined(OSL_RECOMP_LIBC)
-    case 0: dcp_register_libc(b, n); std::printf("recomp: registered module 0 (libc) at %p, %llu bytes\n", base, n); return;
-#endif
-#if defined(OSL_RECOMP_FIOS2)
-    case 1: dcp_register_fios2(b, n); std::printf("recomp: registered module 1 (Fios2) at %p, %llu bytes\n", base, n); return;
-#endif
-    default: break;
+    if (index == 0 && OSL_HAVE_LIBC) {
+        OSL_REGISTER_LIBC(b, n);
+        std::printf("recomp: registered module 0 (libc) at %p, %llu bytes\n", base, n);
+        return;
+    }
+    if (index == 1 && OSL_HAVE_FIOS2) {
+        OSL_REGISTER_FIOS2(b, n);
+        std::printf("recomp: registered module 1 (Fios2) at %p, %llu bytes\n", base, n);
+        return;
     }
     std::fprintf(stderr, "recomp: warning: no recompiled artifact for linked module %u\n", index);
 }
@@ -95,4 +156,12 @@ void recomp_enter_guest(void *image, uint64_t entry_off, void *params, void (*ex
                 (unsigned long long)entry_off);
     call_guest_at(image, entry_off, (dcp::rt::u64)(uintptr_t)params,
                   (dcp::rt::u64)(uintptr_t)exit_cb, 0, stack_top);
+}
+
+void recomp_set_game_library(const char *path) {
+#if defined(OSL_RECOMP_DYLIB)
+    g_library_path = path;
+#else
+    (void)path;
+#endif
 }
