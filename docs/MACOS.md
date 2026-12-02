@@ -24,11 +24,14 @@ Keyboard: Enter plays, Cmd+S saves the settings, Cmd+Q quits.
 ```sh
 tools/build-macos.sh                 # the app (build/cmake/macos-arm64)
 tools/build-kosmickrisp.sh           # the Vulkan driver, from Mesa (needs meson, llvm, libclc, ...)
-tools/package-macos.sh --icd-dir build/kosmickrisp --dmg   # dist/*.app and *.dmg
+tools/build-macos.sh --game-dylib    # the app to distribute: the game is built on the player's Mac
+tools/package-macos.sh --build-dir build/cmake/macos-arm64-dylib --icd-dir build/kosmickrisp --dmg   # dist/*.app and *.dmg
 ```
 
-The recompiled game modules are generated from your own dump with `build/recomp/dcp_recompile`
-(see `odd/HANDOFF.md`); they are never committed.
+The recompiled game is generated from your own copy and is never committed or distributed. A build made with
+`--game-dylib` carries only the recompiler (`Contents/Helpers/dcp_recompile`): the first Play translates and compiles the
+game on the player's Mac into their data folder. `tools/package-macos.sh` runs `tools/check-bundle-no-game-code.sh` and
+refuses a bundle that holds translated code (`--allow-game-code` is for local use and cannot make a disk image).
 
 ## Licenses
 
