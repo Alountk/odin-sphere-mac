@@ -208,9 +208,40 @@ void TestFailedBuildLeavesTheCacheAsItWas() {
     CHECK(CheckGameLibrary(f.inputs).state == GameLibraryState::kMissing);
 }
 
+void TestToolsAndMessages() {
+    const fs::path dir = TempDir("game-library-tools");
+    // A bundle: Contents/MacOS next to Contents/Helpers and Contents/Resources/recomp/runtime.
+    WriteText(dir / "App.app" / "Contents" / "Helpers" / "dcp_recompile", "x");
+    WriteText(dir / "App.app" / "Contents" / "Resources" / "recomp" / "runtime" / "dcp_rt.h", "x");
+    fs::create_directories(dir / "App.app" / "Contents" / "MacOS");
+    auto tools = FindGameTools(dir / "App.app" / "Contents" / "MacOS");
+    CHECK(tools.has_value());
+    if (tools) {
+        CHECK(fs::weakly_canonical(tools->translator) == fs::weakly_canonical(dir / "App.app" / "Contents" / "Helpers" / "dcp_recompile"));
+    }
+    // A development build folder: the translator beside the executable, the headers in the repository four levels up.
+    WriteText(dir / "repo" / "build" / "cmake" / "macos-arm64" / "bin" / "dcp_recompile", "x");
+    WriteText(dir / "repo" / "recomp" / "runtime" / "dcp_rt.h", "x");
+    tools = FindGameTools(dir / "repo" / "build" / "cmake" / "macos-arm64" / "bin");
+    CHECK(tools.has_value());
+    // Nothing there.
+    fs::create_directories(dir / "empty");
+    CHECK(!FindGameTools(dir / "empty").has_value());
+
+    for (const GameBuildStatus status :
+         {GameBuildStatus::kBuilt, GameBuildStatus::kCancelled, GameBuildStatus::kNoToolchain, GameBuildStatus::kNoSpace,
+          GameBuildStatus::kTranslateFailed, GameBuildStatus::kCompileFailed, GameBuildStatus::kLinkFailed,
+          GameBuildStatus::kWriteFailed, GameBuildStatus::kGameFilesUnreadable}) {
+        const GameBuildMessage message = DescribeGameBuild(status);
+        CHECK(!message.title.empty() && !message.text.empty());
+    }
+    CHECK(DescribeGameBuild(GameBuildStatus::kNoToolchain).text.find("xcode-select --install") != std::string::npos);
+}
+
 } // namespace
 
 int main() {
+    TestToolsAndMessages();
     TestKey();
     TestBuildsOnceThenUsesTheCache();
     TestDamagedLibraryIsRebuilt();

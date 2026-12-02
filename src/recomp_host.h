@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 /* Names the library with the translated game (libosl_game.dylib, built on the player's Mac) that recomp_prepare loads.
- * Only a build with OSL_GAME_DYLIB uses it; the path must stay valid until recomp_prepare returns. Without a call, the
+ * Only a build with OSL_GAME_DYLIB uses it; the path is copied. Without a call, the
  * OSL_GAME_LIBRARY environment variable names it. */
 void recomp_set_game_library(const char *path);
 

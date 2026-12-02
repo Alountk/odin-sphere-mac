@@ -4,6 +4,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -44,5 +45,21 @@ GameLibraryCheck CheckGameLibrary(const GameLibraryInputs& inputs);
 // The library for these inputs: the cached one when it is ready, otherwise built (with the hooks), recorded and swapped
 // in, and the libraries of older inputs removed. A failed or cancelled build leaves the cache as it was.
 GameBuildResult EnsureGameLibrary(const GameLibraryInputs& inputs, const GameBuildHooks& hooks = {});
+
+// Where the translator and the runtime headers are: inside the app bundle (Contents/Helpers and
+// Contents/Resources/recomp/runtime, next to the executable's Contents/MacOS) or, in a development build folder
+// (build/cmake/<toolchain>/bin), the translator next to the executable and the headers in the repository.
+struct GameTools {
+    std::filesystem::path translator;
+    std::filesystem::path runtime_dir;
+};
+std::optional<GameTools> FindGameTools(const std::filesystem::path& exe_dir);
+
+// What to tell the player when preparing the game did not finish.
+struct GameBuildMessage {
+    std::string title;
+    std::string text;
+};
+GameBuildMessage DescribeGameBuild(GameBuildStatus status);
 
 } // namespace osl

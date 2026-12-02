@@ -146,6 +146,46 @@ GameLibraryCheck CheckGameLibrary(const GameLibraryInputs& inputs) {
     return check;
 }
 
+std::optional<GameTools> FindGameTools(const fs::path& exe_dir) {
+    std::error_code ec;
+    const auto usable = [&](const fs::path& translator, const fs::path& runtime) -> std::optional<GameTools> {
+        if (fs::is_regular_file(translator, ec) && fs::is_regular_file(runtime / "dcp_rt.h", ec)) {
+            return GameTools{translator, runtime};
+        }
+        return std::nullopt;
+    };
+    if (auto bundle = usable(exe_dir / ".." / "Helpers" / "dcp_recompile", exe_dir / ".." / "Resources" / "recomp" / "runtime")) {
+        return bundle;
+    }
+    return usable(exe_dir / "dcp_recompile", exe_dir / ".." / ".." / ".." / ".." / "recomp" / "runtime");
+}
+
+GameBuildMessage DescribeGameBuild(GameBuildStatus status) {
+    switch (status) {
+    case GameBuildStatus::kBuilt:
+        return {"The game is ready", "The game was prepared for this Mac."};
+    case GameBuildStatus::kCancelled:
+        return {"Preparing the game was cancelled", "Press Play to start again. Nothing was changed."};
+    case GameBuildStatus::kNoToolchain:
+        return {"The Xcode command line tools are needed",
+                "The game is prepared on this Mac the first time you play. Open Terminal, run xcode-select --install, and "
+                "press Play again when it finishes."};
+    case GameBuildStatus::kNoSpace:
+        return {"Not enough free disk space", "Preparing the game needs about 1 GB free on the disk with your game folder."};
+    case GameBuildStatus::kTranslateFailed:
+    case GameBuildStatus::kCompileFailed:
+    case GameBuildStatus::kLinkFailed:
+        return {"Preparing the game failed",
+                "The game files may not be a supported version, or the command line tools may be damaged. The log has the "
+                "details."};
+    case GameBuildStatus::kWriteFailed:
+        return {"Preparing the game failed", "The prepared game could not be saved in your game folder. The log has the details."};
+    case GameBuildStatus::kGameFilesUnreadable:
+        return {"The game files cannot be read", "Install the game again from the Play page."};
+    }
+    return {"Preparing the game failed", "The log has the details."};
+}
+
 GameBuildResult EnsureGameLibrary(const GameLibraryInputs& inputs, const GameBuildHooks& hooks) {
     GameBuildResult result;
     const GameLibraryCheck check = CheckGameLibrary(inputs);

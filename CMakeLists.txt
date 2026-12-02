@@ -64,6 +64,9 @@ target_include_directories(osl_keys PUBLIC src)
 target_link_libraries(osl_keys PUBLIC SDL3::SDL3)
 target_compile_options(osl_keys PRIVATE -Wall -Wextra -Werror)
 
+# The translated game as a library built on the player's Mac (launcher/game_build.cpp) instead of shards linked in:
+# the distributable build carries no code translated from the game (odd/tasks/on-device-build.md). arm64 macOS only.
+option(OSL_GAME_DYLIB "Load the translated game from a library built on the player's Mac" OFF)
 add_subdirectory(gpu)
 add_subdirectory(launcher)
 
@@ -71,9 +74,6 @@ add_subdirectory(launcher)
 # the x86_64 differential build runs the eboot natively and stays untouched (T10.c).
 if (OSL_TARGET_ARCH MATCHES "^(arm64|aarch64)$")
     add_subdirectory(recomp)
-    # The translated game as a library built on the player's Mac (launcher/game_build.cpp) instead of shards linked in:
-    # the distributable build carries no code translated from the game (odd/tasks/on-device-build.md).
-    option(OSL_GAME_DYLIB "Load the translated game from a library built on the player's Mac" OFF)
     file(GLOB OSL_RECOMP_SHARDS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/build/recomp-eboot/*.cpp")
     # Linked system modules, recompiled from the user's own sce_module/*.prx (link order: libc, then Fios2).
     file(GLOB OSL_RECOMP_LIBC_SHARDS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/build/recomp-libc/*.cpp")
