@@ -1,0 +1,192 @@
+#include "game_library.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <fstream>
+#include <sys/sysctl.h>
+#include <thread>
+
+#include "crypto.h"
+
+namespace fs = std::filesystem;
+
+namespace osl {
+namespace {
+
+constexpr const char* kKeyVersion = "osl-game-library-1";
+constexpr const char* kLibraryFile = "libosl_game.dylib";
+constexpr const char* kManifestFile = "manifest.txt";
+constexpr size_t kKeyDirChars = 24;
+
+std::string Hex(const uint8_t (&digest)[32]) {
+    static const char* digits = "0123456789abcdef";
+    std::string text;
+    for (const uint8_t byte : digest) {
+        text += digits[byte >> 4];
+        text += digits[byte & 15];
+    }
+    return text;
+}
+
+// Hex SHA-256 of a file, empty when it cannot be read.
+std::string HashFile(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return {};
+    }
+    crypto::Sha256Stream stream;
+    char buffer[1 << 16];
+    while (file.read(buffer, sizeof(buffer)) || file.gcount() > 0) {
+        if (!stream.Update(buffer, static_cast<size_t>(file.gcount()))) {
+            return {};
+        }
+    }
+    if (file.bad()) {
+        return {};
+    }
+    uint8_t digest[32];
+    return stream.Finish(digest) ? Hex(digest) : std::string();
+}
+
+fs::path KeyDir(const GameLibraryInputs& inputs, const std::string& key) { return inputs.cache_root / key.substr(0, kKeyDirChars); }
+
+struct Manifest {
+    std::string key;
+    uintmax_t size = 0;
+    std::string hash;
+};
+
+std::optional<Manifest> ReadManifest(const fs::path& dir) {
+    std::ifstream file(dir / kManifestFile);
+    Manifest manifest;
+    std::string tag_key, tag_library;
+    if (!(file >> tag_key >> manifest.key >> tag_library >> manifest.size >> manifest.hash) || tag_key != "key" || tag_library != "library") {
+        return std::nullopt;
+    }
+    return manifest;
+}
+
+bool WriteManifest(const fs::path& dir, const std::string& key) {
+    std::error_code ec;
+    const uintmax_t size = fs::file_size(dir / kLibraryFile, ec);
+    const std::string hash = HashFile(dir / kLibraryFile);
+    if (ec || hash.empty()) {
+        return false;
+    }
+    std::ofstream file(dir / kManifestFile, std::ios::trunc);
+    file << "key " << key << "\nlibrary " << size << " " << hash << "\n";
+    return static_cast<bool>(file.flush());
+}
+
+uint64_t HostMemoryBytes() {
+    uint64_t bytes = 0;
+    size_t size = sizeof(bytes);
+    return sysctlbyname("hw.memsize", &bytes, &size, nullptr, 0) == 0 ? bytes : 0;
+}
+
+} // namespace
+
+std::vector<GameModule> GameLibraryModules(const fs::path& app0) {
+    return {{"eboot", app0 / "eboot.bin", 8},
+            {"libc", app0 / "sce_module" / "libc.prx", 4},
+            {"fios2", app0 / "sce_module" / "libSceFios2.prx", 4}};
+}
+
+std::string GameLibraryKey(const GameLibraryInputs& inputs) {
+    crypto::Sha256Stream stream;
+    bool ok = true;
+    const auto add = [&](const std::string& text) { ok = ok && stream.Update(text.data(), text.size()); };
+    const auto add_file = [&](const std::string& label, const fs::path& path) {
+        const std::string hash = HashFile(path);
+        ok = ok && !hash.empty();
+        add(label + " " + hash + "\n");
+    };
+    add(std::string(kKeyVersion) + "\n" + GameBuildRecipe() + "\n" + inputs.compiler_version + "\n");
+    for (const GameModule& module : GameLibraryModules(inputs.app0)) {
+        add_file(module.name + " " + std::to_string(module.shards), module.file);
+    }
+    add_file("translator", inputs.translator);
+    std::vector<fs::path> headers;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(inputs.runtime_dir, ec)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".h") {
+            headers.push_back(entry.path());
+        }
+    }
+    ok = ok && !ec && !headers.empty();
+    std::sort(headers.begin(), headers.end());
+    for (const fs::path& header : headers) {
+        add_file(header.filename().string(), header);
+    }
+    uint8_t digest[32];
+    return ok && stream.Finish(digest) ? Hex(digest) : std::string();
+}
+
+GameLibraryCheck CheckGameLibrary(const GameLibraryInputs& inputs) {
+    GameLibraryCheck check;
+    check.key = GameLibraryKey(inputs);
+    if (check.key.empty()) {
+        check.state = GameLibraryState::kUnreadable;
+        return check;
+    }
+    const fs::path dir = KeyDir(inputs, check.key);
+    check.library = dir / kLibraryFile;
+    std::error_code ec;
+    if (!fs::exists(dir, ec)) {
+        check.state = GameLibraryState::kMissing;
+        return check;
+    }
+    const std::optional<Manifest> manifest = ReadManifest(dir);
+    check.state = GameLibraryState::kDamaged;
+    if (!manifest || manifest->key != check.key || !fs::is_regular_file(check.library, ec) ||
+        fs::file_size(check.library, ec) != manifest->size || ec || HashFile(check.library) != manifest->hash) {
+        return check;
+    }
+    check.state = GameLibraryState::kReady;
+    return check;
+}
+
+GameBuildResult EnsureGameLibrary(const GameLibraryInputs& inputs, const GameBuildHooks& hooks) {
+    GameBuildResult result;
+    const GameLibraryCheck check = CheckGameLibrary(inputs);
+    if (check.state == GameLibraryState::kUnreadable) {
+        result.status = GameBuildStatus::kGameFilesUnreadable;
+        result.detail = "a game module or a tool file could not be read";
+        return result;
+    }
+    if (check.state == GameLibraryState::kReady) {
+        result.library = check.library;
+        return result;
+    }
+
+    const fs::path dir = check.library.parent_path();
+    GameBuildJob job;
+    job.translator = inputs.translator;
+    job.runtime_dir = inputs.runtime_dir;
+    job.toolchain = inputs.toolchain;
+    job.modules = GameLibraryModules(inputs.app0);
+    job.out_dir = dir;
+    job.jobs = ChooseCompileJobs(static_cast<int>(std::thread::hardware_concurrency()), HostMemoryBytes());
+    std::error_code ec;
+    fs::create_directories(inputs.cache_root, ec);
+    result = BuildGameLibrary(job, hooks);
+    if (!result.ok()) {
+        return result;
+    }
+    if (!WriteManifest(dir, check.key)) {
+        fs::remove_all(dir, ec); // without its record the library would only be rebuilt next time
+        result.status = GameBuildStatus::kWriteFailed;
+        result.detail = "cannot record the translated library in " + dir.string();
+        result.library.clear();
+        return result;
+    }
+    // Libraries made for other inputs are of no use any more.
+    for (const auto& entry : fs::directory_iterator(inputs.cache_root, ec)) {
+        if (entry.path() != dir) {
+            fs::remove_all(entry.path(), ec);
+        }
+    }
+    return result;
+}
+
+} // namespace osl
