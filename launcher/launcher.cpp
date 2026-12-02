@@ -464,7 +464,13 @@ private:
             io.ClearInputMouse();
         }
         ImGui::BeginDisabled(play_.starting());
-        const trg::Result result = launcher_->Frame();
+        trg::Result result = launcher_->Frame();
+        // OSL_LAUNCHER_AUTOPLAY=1: press Play once, on the first frame (development aid, to drive the Play flow).
+        static bool autoplayed = false;
+        if (!autoplayed && std::getenv("OSL_LAUNCHER_AUTOPLAY") != nullptr) {
+            autoplayed = true;
+            result = trg::Result::kPlay;
+        }
         ImGui::EndDisabled();
         if (result == trg::Result::kNone && !play_.starting() &&
             HandleUpdateAction(trg::update::DrawUpdateBanner(updater_->snapshot(), launcher_->config().theme, fonts_,
@@ -551,6 +557,29 @@ private:
     }
 
     // PLAY saves the settings once here, then starts the transition. A failed save keeps the launcher open.
+    // A running task as a progress bar with its label and a Cancel button; false when nothing is running. Drawn here
+    // because the label of the toolkit's own bar came out as garbage characters in the macOS launcher.
+    static bool DrawTask(trg::Task& task, const char* id) {
+        if (!task.running()) {
+            return false;
+        }
+        const std::string text = task.label();
+        const float fraction = task.fraction();
+        char shown[256];
+        std::snprintf(shown, sizeof shown, fraction >= 0.0f ? "%s %.0f%%" : "%s", text.c_str(), double(fraction) * 100.0);
+        const std::string cancel = std::string("Cancel") + id;
+        const float cancel_width = 120.0f;
+        ImGui::ProgressBar(fraction >= 0.0f ? fraction : -1.0f * float(ImGui::GetTime()),
+                           ImVec2(ImGui::GetContentRegionAvail().x - cancel_width - ImGui::GetStyle().ItemSpacing.x, 0), shown);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(task.cancelled());
+        if (ImGui::Button(cancel.c_str(), ImVec2(-FLT_MIN, 0))) {
+            task.Cancel();
+        }
+        ImGui::EndDisabled();
+        return true;
+    }
+
     void RequestPlay() {
         if (play_.starting()) {
             return;
@@ -771,11 +800,14 @@ private:
             ui.Help(library_failure_text_.c_str());
             ui.Spacer(4);
         }
-        ui.TaskProgress(library_);
+        if (library_.running()) {
+            ui.Row("Preparing the game", "First start only: your Mac builds the game from your files. It takes a few minutes.");
+            DrawTask(library_, "##library");
+        }
 #endif
         const std::string files_help = GameFilesHelp();
         ui.Row("Game files", files_help.c_str());
-        if (!ui.TaskProgress(install_)) {
+        if (!DrawTask(install_, "##install")) {
             const bool clicked = ready ? ImGui::Button(Tr("Reinstall game..."), ImVec2(-FLT_MIN, 0))
                                        : ui.AccentButton("Install game...");
             if (clicked) {
@@ -910,7 +942,7 @@ private:
             base.runtime_dir = tools->runtime_dir;
         }
         const bool started = library_.Start(
-            "Checking the game for this Mac...",
+            "Checking the game...",
             [outcome = library_outcome_, base, have_tools = tools.has_value()](trg::Task& task) {
                 const auto fail = [&](GameBuildStatus status, const char* detail) {
                     outcome->status = status;
@@ -930,8 +962,8 @@ private:
                 GameBuildHooks hooks;
                 hooks.phase = [&task](const char* phase) {
                     const std::string name = phase;
-                    task.SetLabel(name == "translating" ? "Translating the game for this Mac (first time only)..."
-                                  : name == "compiling" ? "Compiling the game for this Mac (first time only, a few minutes)..."
+                    task.SetLabel(name == "translating" ? "Translating the game..."
+                                  : name == "compiling" ? "Compiling the game..."
                                                         : "Finishing...");
                     task.Progress(0, 0);
                 };
