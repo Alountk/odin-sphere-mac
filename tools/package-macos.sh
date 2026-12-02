@@ -29,6 +29,8 @@ done
 
 EXE="$BUILD_DIR/bin/$EXE_NAME"
 [[ -x "$EXE" ]] || { echo "missing $EXE (build first: tools/build-macos.sh)" >&2; exit 1; }
+RECOMP_TOOL="$BUILD_DIR/bin/dcp_recompile"
+[[ -x "$RECOMP_TOOL" ]] || { echo "missing $RECOMP_TOOL (build it: ninja -C $BUILD_DIR dcp_recompile)" >&2; exit 1; }
 [[ "$(lipo -archs "$EXE")" == "arm64" ]] || { echo "executable is not arm64-only" >&2; exit 1; }
 for f in libvulkan_kosmickrisp.dylib libkosmickrisp_icd.json; do
   [[ -f "$ICD_DIR/$f" ]] || { echo "missing $ICD_DIR/$f (set --icd-dir or OSL_KOSMICKRISP_DIR)" >&2; exit 1; }
@@ -70,6 +72,13 @@ bundle_deps() {
 }
 
 bundle_deps "$MACOS/$EXE_NAME"
+# The translator and the runtime headers: the player's Mac translates and compiles their own game
+# with them (on-device-build.md). They are our code; no translated game code is ever in the bundle.
+mkdir -p "$APP/Contents/Helpers" "$APP/Contents/Resources/recomp/runtime"
+cp "$RECOMP_TOOL" "$APP/Contents/Helpers/dcp_recompile"
+cp "$ROOT"/recomp/runtime/*.h "$APP/Contents/Resources/recomp/runtime/"
+bundle_deps "$APP/Contents/Helpers/dcp_recompile"
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/Helpers/dcp_recompile"
 # The Vulkan driver may link Homebrew libraries too (a Mesa build links SPIRV-Tools).
 chmod u+w "$FRAMEWORKS/libvulkan_kosmickrisp.dylib"
 bundle_deps "$FRAMEWORKS/libvulkan_kosmickrisp.dylib"
@@ -110,6 +119,7 @@ PLIST
 
 # Ad-hoc signature: required for arm64 code; the user may need to allow the app once (not notarized).
 find "$FRAMEWORKS" "$MACOS" -type f \( -name '*.dylib' \) -exec codesign --force --sign - {} \; >/dev/null
+codesign --force --sign - "$APP/Contents/Helpers/dcp_recompile" >/dev/null
 codesign --force --sign - --entitlements /dev/stdin "$MACOS/$EXE_NAME" >/dev/null <<ENT
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -124,7 +134,7 @@ codesign --force --sign - "$APP" >/dev/null
 bad=0
 while read -r f; do
   if otool -L "$f" | tail -n +2 | grep -qE '/opt/homebrew|/usr/local'; then echo "unbundled reference in $f" >&2; bad=1; fi
-done < <(find "$APP" -type f \( -name '*.dylib' -o -name "$EXE_NAME" \))
+done < <(find "$APP" -type f \( -name '*.dylib' -o -name "$EXE_NAME" -o -name dcp_recompile \))
 [[ $bad -eq 0 ]] || exit 1
 codesign --verify --deep --strict "$APP"
 echo "bundle ready: $APP ($(du -sh "$APP" | cut -f1))"
