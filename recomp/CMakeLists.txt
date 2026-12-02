@@ -49,6 +49,30 @@ endif()
 add_library(dcp_rt STATIC runtime/dcp_dispatch.cpp runtime/dcp_guest.cpp runtime/dcp_foreign.cpp)
 target_include_directories(dcp_rt PUBLIC runtime)
 
+# The translator as a helper of the app (the player's Mac translates their own game on first run,
+# on-device-build.md T1). Built from the same sources as the standalone tool, against the Zydis the
+# main build already finds; the packaging script copies it into the bundle.
+option(OSL_BUILD_RECOMP_TOOL "Build dcp_recompile as part of the main build" ON)
+if(NOT RECOMP_STANDALONE AND OSL_BUILD_RECOMP_TOOL)
+  find_package(Zydis REQUIRED)  # the imported target of gpu/ is not visible from this directory
+  add_executable(dcp_recompile tools/dcp_recompile.cpp tools/module.cpp tools/emit.cpp tools/elf_reader.cpp
+                 src/decoder.cpp src/cfg.cpp src/lift.cpp)
+  target_include_directories(dcp_recompile PRIVATE src tools)
+  target_link_libraries(dcp_recompile PRIVATE Zydis::Zydis)
+  if(APPLE)
+    target_compile_definitions(dcp_recompile PRIVATE _XOPEN_SOURCE=700 _DARWIN_C_SOURCE)
+  endif()
+  # Same reason as oslgpu (gpu/CMakeLists.txt): Homebrew's Zydis names Zycore without a directory.
+  get_target_property(DCP_ZYDIS_LIB Zydis::Zydis IMPORTED_LOCATION_RELEASE)
+  if(NOT DCP_ZYDIS_LIB)
+    get_target_property(DCP_ZYDIS_LIB Zydis::Zydis IMPORTED_LOCATION)
+  endif()
+  if(DCP_ZYDIS_LIB)
+    get_filename_component(DCP_ZYDIS_DIR "${DCP_ZYDIS_LIB}" DIRECTORY)
+    target_link_directories(dcp_recompile PRIVATE "${DCP_ZYDIS_DIR}")
+  endif()
+endif()
+
 if(RECOMP_STANDALONE)
   # Lifter: x86-64 decode -> CFG -> C++ (arch-independent; it only decodes x86-64 bytes).
   add_library(dcp_recomp STATIC src/decoder.cpp src/cfg.cpp src/lift.cpp)
