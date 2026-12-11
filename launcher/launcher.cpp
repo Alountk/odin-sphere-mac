@@ -86,6 +86,13 @@ std::filesystem::path GameLibraryExeDir() {
 }
 
 std::filesystem::path GameLibraryCacheRoot(const OslLauncherConfig& config, const GamePaths& paths) {
+    if (config.settings_file && *config.settings_file) {
+        LauncherSettings settings(PathFromUtf8(config.settings_file));
+        const std::string game_dir = settings.Get(kGameDirKey);
+        if (!game_dir.empty()) {
+            return PathFromUtf8(game_dir) / "translated";
+        }
+    }
     if (config.user_dir && *config.user_dir) {
         return PathFromUtf8(config.user_dir).parent_path() / "translated";
     }
@@ -808,6 +815,31 @@ private:
             DrawTask(library_, "##library");
         }
 #endif
+        const std::filesystem::path install_dir = GameInstallDir();
+        const std::string install_dir_text = Utf8(install_dir);
+        ui.Row("Install location", install_dir_text.c_str());
+        const bool location_busy = install_.running()
+#if defined(OSL_GAME_DYLIB)
+                                   || library_.running()
+#endif
+            ;
+        ImGui::BeginDisabled(location_busy);
+        const bool has_custom_dir = !settings_.Get(kGameDirKey).empty();
+        if (has_custom_dir) {
+            const float avail = ImGui::GetContentRegionAvail().x;
+            const float gap = ImGui::GetStyle().ItemSpacing.x;
+            const float reset_width = ImGui::CalcTextSize(Tr("Default")).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+            if (ImGui::Button(Tr("Change..."), ImVec2(std::max(0.0f, avail - reset_width - gap), 0))) {
+                ChooseInstallLocation();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(Tr("Default"), ImVec2(reset_width, 0))) {
+                ApplyInstallLocation("");
+            }
+        } else if (ImGui::Button(Tr("Change..."), ImVec2(-FLT_MIN, 0))) {
+            ChooseInstallLocation();
+        }
+        ImGui::EndDisabled();
         const std::string files_help = GameFilesHelp();
         ui.Row("Game files", files_help.c_str());
         if (!DrawTask(install_, "##install")) {
@@ -832,6 +864,48 @@ private:
         }
         return std::system("command -v zenity >/dev/null 2>&1 || command -v kdialog >/dev/null 2>&1") != 0;
 #endif
+    }
+
+    std::filesystem::path GameInstallDir() const {
+        const std::string saved = settings_.Get(kGameDirKey);
+        if (!saved.empty()) {
+            return PathFromUtf8(saved);
+        }
+        return paths_.app0.parent_path().parent_path();
+    }
+
+    void ChooseInstallLocation() {
+        const std::string picked = trg::BrowseForFolder(Tr("Select the folder where the game will be installed"));
+        if (!picked.empty()) {
+            ApplyInstallLocation(picked);
+        }
+    }
+
+    void ApplyInstallLocation(const std::string& folder) {
+        std::string normalized = folder;
+        while (normalized.size() > 1 && (normalized.back() == '/' || normalized.back() == '\\')) {
+            normalized.pop_back();
+        }
+        settings_.Set(kGameDirKey, normalized);
+        settings_.Save();
+        const OslPathRequest request{nullptr, nullptr, config_.user_dir, nullptr};
+        OslPaths resolved{};
+        if (osl_resolve_paths(&request, &resolved)) {
+            paths_.app0 = PathFromUtf8(resolved.app0);
+            paths_.image_dir = PathFromUtf8(resolved.image_dir);
+        }
+        install_failure_.clear();
+#if defined(OSL_GAME_DYLIB)
+        library_failure_.clear();
+        library_ready_ = false;
+        library_cached_ = -1;
+#endif
+        Recheck();
+        if (trophy_page_) {
+            trophy_page_->Invalidate();
+        }
+        prompts_installed_ = InstalledPrompts();
+        ApplySavedPrompts();
     }
 
     void BrowseAndInstall() {

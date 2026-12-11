@@ -20,6 +20,7 @@
 
 #include "osl_launcher.h"
 #include "game_files.h"
+#include "settings.h"
 #include "utf8.h"
 
 namespace fs = std::filesystem;
@@ -64,7 +65,11 @@ bool IsBuildTreeExecutableDir(const fs::path& exe_dir) {
 }
 
 Paths ResolvePaths(const PathRequest& request, const fs::path& exe_dir) {
-    const Defaults defaults = DefaultsFor(exe_dir);
+    Defaults defaults = DefaultsFor(exe_dir);
+    if (!request.game_dir.empty()) {
+        const fs::path game_root = PathFromUtf8(request.game_dir);
+        defaults.roots = {game_root / "prepared", game_root / "image"};
+    }
     const GamePaths active = ActiveBuildPaths(defaults.roots, PlayableBuilds());
     Paths paths;
     if (request.boot.empty()) {
@@ -192,8 +197,12 @@ extern "C" int osl_resolve_paths(const OslPathRequest* request, OslPaths* out) {
     exe_dir = osl::PortableRoot(exe_dir);
 #endif
     const auto text = [](const char* value) { return std::string(value ? value : ""); };
-    const osl::PathRequest asked{text(request->boot), text(request->app0), text(request->user_dir),
-                                 text(request->logs_dir)};
+    osl::PathRequest asked{text(request->boot), text(request->app0), text(request->user_dir),
+                           text(request->logs_dir), {}};
+    const fs::path user_dir =
+        asked.user_dir.empty() ? osl::DefaultsFor(exe_dir).user_dir : osl::PathFromUtf8(asked.user_dir);
+    osl::LauncherSettings settings(user_dir / "osl.ini");
+    asked.game_dir = settings.Get(osl::kGameDirKey);
     const osl::Paths paths = osl::ResolvePaths(asked, exe_dir);
     return osl::Copy(out->boot, paths.boot) && osl::Copy(out->app0, paths.app0) &&
            osl::Copy(out->image_dir, paths.image_dir) && osl::Copy(out->user_dir, paths.user_dir) &&

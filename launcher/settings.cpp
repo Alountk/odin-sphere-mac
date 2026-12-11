@@ -22,6 +22,7 @@ namespace {
 
 constexpr ManagedSetting kBaseSettings[] = {
     {kShowLauncherKey, "1"},
+    {kGameDirKey, ""},
     {kDisplayModeKey, "windowed"},
     {kWindowWidthKey, "1920"},
     {kWindowHeightKey, "1080"},
@@ -220,7 +221,8 @@ bool LauncherSettings::SaveNow(const Values& values) {
 void LauncherSettings::ResetToDefaults() {
     for (const ManagedSetting& setting : ManagedSettings()) {
         // The prompts follow the game files, which change (and save the setting) when the choice is made.
-        if (!IsLauncherPlacementSetting(setting.key) && setting.key != kControllerPromptsKey) {
+        if (!IsLauncherPlacementSetting(setting.key) && setting.key != kControllerPromptsKey &&
+            setting.key != kGameDirKey) {
             pending_[std::string(setting.key)] = std::string(setting.default_value);
         }
     }
