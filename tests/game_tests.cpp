@@ -48,6 +48,7 @@
 #include "lzcnt_compat.h"
 #include "options.h"
 #include "pad_capture.h"
+#include "paths.h"
 #include "osl_accent.h"
 #include "osl_frame_pacing.h"
 #include "osl_graphics.h"
@@ -6298,6 +6299,42 @@ void TestPadWiring() {
     CHECK(rows.find("ImVec2(-FLT_MIN, 0)") != std::string::npos);
 }
 
+void TestGameDirPathResolution() {
+    const std::filesystem::path root = TempDir("game_dir_paths");
+    const std::filesystem::path exe_dir = root / "app";
+    const std::filesystem::path custom_game = root / "external_ssd" / "OdinSphere";
+    const std::filesystem::path user_dir = root / "user";
+
+    const Paths default_paths = ResolvePaths({}, exe_dir);
+    CHECK(default_paths.app0.parent_path().parent_path() == exe_dir / "game");
+    CHECK(default_paths.user_dir == exe_dir / "user");
+
+    PathRequest custom_req;
+    custom_req.game_dir = Utf8(custom_game);
+    const Paths custom_paths = ResolvePaths(custom_req, exe_dir);
+    CHECK(custom_paths.app0.parent_path().parent_path() == custom_game);
+    CHECK(custom_paths.image_dir.parent_path() == custom_game / "image");
+    CHECK(custom_paths.user_dir == exe_dir / "user");
+
+    LauncherSettings settings(user_dir / "osl.ini");
+    settings.Set(kGameDirKey, Utf8(custom_game));
+    CHECK(settings.Save());
+
+    const std::string user_utf8 = Utf8(user_dir);
+    const OslPathRequest osl_req{nullptr, nullptr, user_utf8.c_str(), nullptr};
+    OslPaths resolved{};
+    CHECK(osl_resolve_paths(&osl_req, &resolved) != 0);
+    CHECK(PathFromUtf8(resolved.app0).parent_path().parent_path() == custom_game);
+    CHECK(PathFromUtf8(resolved.image_dir).parent_path() == custom_game / "image");
+    CHECK(PathFromUtf8(resolved.user_dir) == user_dir);
+
+    settings.Set(kGameDirKey, "");
+    CHECK(settings.Save());
+    OslPaths reset{};
+    CHECK(osl_resolve_paths(&osl_req, &reset) != 0);
+    CHECK(PathFromUtf8(reset.app0).parent_path().parent_path() != custom_game);
+}
+
 int main(int argc, char** argv) {
     if (argc >= 3 && std::strcmp(argv[1], "--title-art") == 0) {
         return RunTitleArtReport(argv[2]);
@@ -6360,6 +6397,7 @@ int main(int argc, char** argv) {
     TestPlacementVisibility();
     TestPlacementTracking();
     TestPlacementSettings();
+    TestGameDirPathResolution();
     TestCrashReportReachesSessionLog();
     TestMapExecutableRejectsMalformedFiles();
     TestPlayableBuilds();

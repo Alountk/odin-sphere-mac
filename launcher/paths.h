@@ -11,6 +11,7 @@ struct PathRequest {
     std::string app0;
     std::string user_dir;
     std::string logs_dir;
+    std::string game_dir;
 };
 
 struct Paths {

@@ -14,6 +14,7 @@
 namespace osl {
 
 inline constexpr char kShowLauncherKey[] = "show_launcher";
+inline constexpr char kGameDirKey[] = "game_dir";
 inline constexpr char kDisplayModeKey[] = "display_mode";
 inline constexpr char kWindowWidthKey[] = "window_width";
 inline constexpr char kWindowHeightKey[] = "window_height";
