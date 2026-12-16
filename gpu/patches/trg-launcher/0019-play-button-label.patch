@@ -1,0 +1,54 @@
+--- a/include/trg/launcher.h
++++ b/include/trg/launcher.h
+@@ -140,6 +140,7 @@
+   bool ok = true;
+   std::string reason;  // shown when PLAY is pressed but the game cannot start
+   int page = -1;       // page to switch to then (e.g. the install page)
++  std::string label;   // replaces PLAY on the button when set
+ };
+ 
+ // A pop-up shown when PLAY is pressed, before the game starts: for a setting
+@@ -348,7 +349,7 @@
+   void DrawContent(ImVec2 size);
+   void OutlinePanel(ImVec2 size);
+   void DrawFooter(ImVec2 origin, float w, float h);
+-  void DrawPlayButton(ImVec2 size, bool can_play);
++  void DrawPlayButton(ImVec2 size, bool can_play, const std::string& label);
+   void HandleHotkeys();
+   void DrawPrompt();
+   Result TryPlay();
+--- a/src/launcher.cpp
++++ b/src/launcher.cpp
+@@ -1404,10 +1404,10 @@
+   ImGui::PopStyleVar();
+   const PlayCheck check = config_.can_play ? config_.can_play() : PlayCheck{};
+   ImGui::SetCursorScreenPos(ImVec2(right - play_w, cy - play_h * 0.5f));
+-  DrawPlayButton(ImVec2(play_w, play_h), check.ok);
++  DrawPlayButton(ImVec2(play_w, play_h), check.ok, check.label);
+ }
+ 
+-void Launcher::DrawPlayButton(ImVec2 size, bool can_play) {
++void Launcher::DrawPlayButton(ImVec2 size, bool can_play, const std::string& label) {
+   const Theme& t = config_.theme;
+   const ImVec2 p = ImGui::GetCursorScreenPos();
+   // Still clickable when the game cannot start: that explains why.
+@@ -1426,15 +1426,16 @@
+   dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y),
+                     can_play ? Col(hot ? t.accent_hot : t.accent) : Col(hot ? t.frame_hot : t.frame), r);
+   const float fs = 20 * s_;
+-  const char* play = T("PLAY");
++  const char* play = T(label.empty() ? "PLAY" : label.c_str());
+   const ImVec2 ts = config_.fonts.bold->CalcTextSizeA(fs, FLT_MAX, 0, play);
+   const float tri = fs * 0.5f;
+-  const float total = ts.x + 12 * s_ + tri;
++  // A replacement label (a task in progress) has no play triangle.
++  const float total = label.empty() ? ts.x + 12 * s_ + tri : ts.x;
+   const float tx = p.x + (size.x - total) * 0.5f, ty = p.y + (size.y - ts.y) * 0.5f;
+   const ImU32 ink = can_play ? Col(t.on_accent) : Col(t.dim);
+   dl->AddText(config_.fonts.bold, fs, ImVec2(tx, ty), ink, play);
+   const float ax = tx + ts.x + 12 * s_, ay = p.y + size.y * 0.5f;
+-  dl->AddTriangleFilled(ImVec2(ax, ay - tri * 0.6f), ImVec2(ax, ay + tri * 0.6f), ImVec2(ax + tri, ay), ink);
++  if (label.empty()) dl->AddTriangleFilled(ImVec2(ax, ay - tri * 0.6f), ImVec2(ax, ay + tri * 0.6f), ImVec2(ax + tri, ay), ink);
+   if (clicked) want_play_ = true;
+ }
+ 
