@@ -60,6 +60,21 @@ Odin Sphere Leifthrasir is the work of a small studio. If you enjoy it here, ple
 > [!NOTE]
 > The options above come from the PC port. The macOS build has been verified for the launcher, installing from a `.pkg`, and playing (see [Status](#status)); the individual options and the gamepad layer have not all been tested on a Mac yet.
 
+## What differs from the PC port
+
+| | PC port (saulob) | macOS port |
+|---|---|---|
+| **Game code** | Runs the game's x86-64 code directly | Translates and compiles your own copy to arm64 on the first **Play** |
+| **Graphics** | Vulkan | Vulkan on Metal, through KosmicKrisp |
+| **Editions** | More regions and their updates | USA `CUSA05083` 1.00 and Europe `CUSA05262` 1.00 only |
+| **Updates** | One click, from the launcher | Off: download the new disk image |
+| **Game's English text** | Part of the source and the build | Not included: the supported editions use their own |
+
+Added in the macOS launcher:
+
+- **Choose where the game is installed** (**Install location** on the Play page).
+- **Preparing the game:** while your Mac builds it, the Play button reads `PREPARING...` and the footer says it only happens the first time.
+
 ## Screenshots
 
 <table>
