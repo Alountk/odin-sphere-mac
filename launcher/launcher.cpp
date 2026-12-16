@@ -797,7 +797,7 @@ private:
         const std::string detail = ready && build_ ? BuildMetadataText(*build_) : StatusDetail(files_);
         ui.StatusCard(ready ? trg::Status::kReady : trg::Status::kAttention, title.c_str(), detail.c_str());
         if (ready && build_) {
-            if (const GameBuild* update = UpdateBuildOf(*build_)) {
+            if (const GameBuild* update = UpdateBuildOf(*build_, PlayableBuilds())) { // never offer one this app cannot run
                 const std::string text = "Install the " + std::string(update->label) + " update package to play it.";
                 ui.Info("Update available", text.c_str());
             }

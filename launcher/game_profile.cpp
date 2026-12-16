@@ -324,6 +324,9 @@ constexpr GameBuild kGameBuilds[] = {
         kEuLanguages,
         ExecutableMapping::kTable,
         TextLanguageMode::kSelectable,
+        nullptr,
+        {},
+        true,
     },
     {
         "CUSA03873",
@@ -406,7 +409,7 @@ std::span<const GameBuild> PlayableBuilds() {
 #ifdef __APPLE__
     if (BuildsAreTranslatedOnDevice()) {
         // The game is translated from the player's own files, so every build whose executable the translator has been
-        // tried on is playable: the USA 1.00 and the Europe 1.00 (same libc and Fios2, a slightly different eboot.bin).
+        // tried on is playable: the USA 1.00 and Europe 1.00 and 1.01 (same libc and Fios2, slightly different eboot.bin).
         static const std::vector<GameBuild> builds = [] {
             std::vector<GameBuild> list;
             for (const GameBuild& build : SupportedBuilds()) {
