@@ -1,5 +1,9 @@
 # English on every build
 
+`sheets/` holds the game's own text, so it is **not committed and not shipped**. Generate it from your copy with
+`python scripts/localization/english.py generate`; a local build embeds it with `-DOSL_EMBED_ENGLISH=ON`. The rest of
+this page describes that developer build.
+
 English is listed on every build under the key `english`. The USA and European builds play their own English slot.
 Japan, Hong Kong and Asia have none: the port serves the English of `sheets/` over the native slot, read from the
 USA 1.00 game, so the player needs no other game.

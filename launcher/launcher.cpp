@@ -708,6 +708,18 @@ private:
             c.pages.back().icon = [this, page](int pixels) { return PageIconTexture(page, pixels); };
         }
         c.can_play = [this] {
+#if defined(OSL_GAME_DYLIB)
+            if (library_.running()) {
+                // No reason: the footer already says why, and a timed message would replace it.
+                return trg::PlayCheck{false, "", 0, "PREPARING..."};
+            }
+#endif
+#if defined(OSL_GAME_DYLIB)
+            if (library_.running()) {
+                // No reason: the footer already says why, and a timed message would replace it.
+                return trg::PlayCheck{false, "", 0, Tr("PREPARING...")};
+            }
+#endif
             if (install_.running()) {
                 return trg::PlayCheck{false, "Wait for the installation to finish.", 0};
             }
@@ -1082,6 +1094,8 @@ private:
                 return outcome->ok() ? std::string() : DescribeGameBuild(outcome->status).title;
             });
         if (started) {
+            launcher_->SetStatus("First start only. This takes a few minutes.", 3600.0);
+            launcher_->SetStatus("First start only. This takes a few minutes.", 3600.0);
             Log("preparing the translated game library");
         }
     }
@@ -1090,6 +1104,8 @@ private:
         if (library_.Finish() == trg::Task::State::kIdle) {
             return;
         }
+        launcher_->SetStatus("", 0.0);
+        launcher_->SetStatus("", 0.0);
         const std::shared_ptr<GameBuildResult> outcome = std::move(library_outcome_);
         if (!outcome) {
             return;
