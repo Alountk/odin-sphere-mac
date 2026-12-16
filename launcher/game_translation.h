@@ -5,7 +5,12 @@
 // Portuguese entry per distinct English text, bound to it by SHA-256; localization/en/sources/<slot>.json, for a slot
 // in another language, the hash of each of its records proven to be an English record (`from` names it when it is not
 // the record of the same index). A record whose installed text is not the one the corpus was made from keeps the slot's
-// text. localization/pt-BR/font/glyphs.json says, per executable, which letters its fonts lack and how they are drawn
+// text.
+//
+// The English sheets are the game's own text: they are not committed, and a build embeds them only with
+// OSL_EMBED_ENGLISH=ON. Without them, editions that lack English are not served it; Portuguese still binds by hash.
+//
+// localization/pt-BR/font/glyphs.json says, per executable, which letters its fonts lack and how they are drawn
 // (latin_font.h); a record with a letter the build cannot draw keeps the slot's text rather than lose its accents.
 #pragma once
 

@@ -173,10 +173,16 @@ function Invoke-LocalizationScripts {
         @((Join-Path $scripts 'glyphs.py'), 'check'),
         @((Join-Path $scripts 'review.py'), '--category', 'glyphs', '--strict')
     )
+    $notes = @()
+    # The English sheets are the game's own text and are not committed; the runs that read them need them generated.
+    if (-not (Test-Path (Join-Path $root 'localization\en\sheets\*.json'))) {
+        $needsEnglish = 'prologue_tests.py|visual_parity|visual_family_tests.py|stage_card_tests.py|prologue_pages_tests.py|english.py|ptbr.py'
+        $runs = @($runs | Where-Object { $_[0] -notmatch $needsEnglish })
+        $notes += 'English-based checks: DATA UNAVAILABLE (run scripts\localization\english.py generate)'
+    }
     $prepared = @(Get-ChildItem -Directory (Join-Path $root 'game\prepared') -ErrorAction SilentlyContinue |
         Where-Object { Test-Path (Join-Path $_.FullName 'eboot.bin') } | ForEach-Object { $_.FullName })
     if ($prepared.Count) { $runs += ,(@((Join-Path $scripts 'odin_text.py'), 'roundtrip') + $prepared) }
-    $notes = @()
     foreach ($arguments in $runs) {
         $run = Invoke-Captured $python.Exe (@($python.Args) + @('-I') + $arguments) $root 1800
         if ($run.TimedOut -or $run.Code -ne 0) {

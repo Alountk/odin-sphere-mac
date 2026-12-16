@@ -528,8 +528,11 @@ void TestEmbeddedCorpus() {
     const TextCorpus& corpus = EmbeddedTextCorpus();
     CHECK(corpus.errors.empty());
     for (const std::string& e : corpus.errors) std::printf("corpus error: %s\n", e.c_str());
-    CHECK(corpus.english.size() == 462);
-    CHECK(corpus.english.count("msgsheet/SystemMsg.fms") && corpus.english.count("story/a1_1"));
+    // The English sheets are the game's own text: embedded only in a developer build with OSL_EMBED_ENGLISH.
+    if (!corpus.english.empty()) {
+        CHECK(corpus.english.size() == 462);
+        CHECK(corpus.english.count("msgsheet/SystemMsg.fms") && corpus.english.count("story/a1_1"));
+    }
     CHECK(corpus.maps.count("JP") == 1);
     size_t mapped = 0;
     if (corpus.maps.count("JP")) {

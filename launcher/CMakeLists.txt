@@ -74,10 +74,17 @@ add_custom_command(OUTPUT ${OSL_PAGE_ICON_SOURCE}
 target_sources(osl_launcher_core PRIVATE ${OSL_PAGE_ICON_SOURCE})
 
 # The port's Menu & Subtitles text (localization/en, localization/pt-BR) as a table of byte arrays, game_translation.h.
-file(GLOB OSL_LOCALIZATION_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/localization/en/sheets/*.json
-    ${PROJECT_SOURCE_DIR}/localization/en/sources/*.json ${PROJECT_SOURCE_DIR}/localization/pt-BR/sheets/*.json
+# localization/en/sheets is the game's own English text: it is never committed or shipped. A developer generates it from
+# their copy (scripts/localization/english.py generate) and may embed it in a local build to serve English on the
+# editions that lack it.
+option(OSL_EMBED_ENGLISH "Embed the locally generated English sheets (never for distributed builds)" OFF)
+file(GLOB OSL_LOCALIZATION_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/localization/en/sources/*.json ${PROJECT_SOURCE_DIR}/localization/pt-BR/sheets/*.json
     ${PROJECT_SOURCE_DIR}/localization/pt-BR/font/*.json ${PROJECT_SOURCE_DIR}/localization/pt-BR/visual/*.dcpx
     ${PROJECT_SOURCE_DIR}/localization/pt-BR/visual/*.oslv ${PROJECT_SOURCE_DIR}/localization/pt-BR/visual/untranslated.json)
+if(OSL_EMBED_ENGLISH)
+    file(GLOB OSL_ENGLISH_SHEETS CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/localization/en/sheets/*.json)
+    list(APPEND OSL_LOCALIZATION_FILES ${OSL_ENGLISH_SHEETS})
+endif()
 list(FILTER OSL_LOCALIZATION_FILES EXCLUDE REGEX "/en/sources/US\.json$")
 list(SORT OSL_LOCALIZATION_FILES)
 set(OSL_LOCALIZATION_LIST ${CMAKE_BINARY_DIR}/generated/localization_files.txt)

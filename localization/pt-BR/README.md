@@ -51,7 +51,8 @@ letters in the Japanese executable's decoder table. An atlas whose fingerprint d
 | `trophies.tsv` | The 48 trophies, bound to their English by SHA-256 |
 | `glossary.tsv` | Terminology: `category`, `source`, `pt_br`, `status`, `notes` |
 
-The English is in `localization/en`. Credits translate only role headings; names stay as they are.
+The English is in `localization/en/sheets`, which is not committed: generate it from your game with
+`python scripts/localization/english.py generate`. Credits translate only role headings; names stay as they are.
 
 ## Not translated
 

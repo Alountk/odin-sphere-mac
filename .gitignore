@@ -51,3 +51,6 @@ game/
 logs/
 cache/
 *.log
+
+# The game's own text, generated locally by scripts/localization/english.py
+localization/en/sheets/
