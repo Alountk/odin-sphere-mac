@@ -355,15 +355,17 @@ void TestPlayableBuilds() {
 #else
     CHECK(!on_device);
 #endif
-    CHECK(playable.size() == (on_device ? 2u : 1u));
+    CHECK(playable.size() == (on_device ? 3u : 1u));
     CHECK(std::string(playable[0].label) == "CUSA05083 1.00 USA");
-    CHECK(on_device == (playable.size() == 2 && std::string(playable[1].label) == "CUSA05262 1.00 Europe"));
-    const std::string expected = on_device ? "CUSA05083 1.00 USA and CUSA05262 1.00 Europe" : "CUSA05083 1.00 USA";
+    CHECK(on_device == (playable.size() == 3 && std::string(playable[1].label) == "CUSA05262 1.00 Europe" &&
+                        std::string(playable[2].label) == "CUSA05262 1.01 Europe"));
+    const std::string expected = on_device ? "CUSA05083 1.00 USA, CUSA05262 1.00 Europe and CUSA05262 1.01 Europe" : "CUSA05083 1.00 USA";
     const std::string needed = DescribeInstall(InstallStatus::kUnsupportedBuild).text;
     CHECK(needed.find("CUSA05083 1.00 USA") != std::string::npos);
     for (const GameBuild& build : SupportedBuilds()) {
         const bool is_playable = std::string(build.label) == "CUSA05083 1.00 USA" ||
-                                 (on_device && std::string(build.label) == "CUSA05262 1.00 Europe");
+                                 (on_device && (std::string(build.label) == "CUSA05262 1.00 Europe" ||
+                                               std::string(build.label) == "CUSA05262 1.01 Europe"));
         CHECK(SupportedBuildsText().find(build.label) != std::string::npos);
         CHECK((PlayableBuildsText().find(build.label) != std::string::npos) == is_playable);
         CHECK((needed.find(build.label) != std::string::npos) == is_playable);
