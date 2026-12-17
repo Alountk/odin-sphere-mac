@@ -255,7 +255,8 @@ bool ApplyAppBundleUpdate(const fs::path& disk_image, const fs::path& installed_
     return false;
   }
   const std::string executable_name = PlistString(new_plist, "CFBundleExecutable");
-  if (executable_name.empty() || executable_name.find('/') != std::string::npos) {
+  if (executable_name.empty() || executable_name == "." || executable_name == ".." ||
+      executable_name.find('/') != std::string::npos) {
     error = "The new app has no program to start.";
     return false;
   }
@@ -289,9 +290,10 @@ bool ApplyAppBundleUpdate(const fs::path& disk_image, const fs::path& installed_
     return false;
   }
   if (rename(temporary.c_str(), installed_app.c_str()) != 0) {
-    rename(backup.c_str(), installed_app.c_str());
+    const bool restored = rename(backup.c_str(), installed_app.c_str()) == 0;
     fs::remove_all(temporary, ec);
-    error = "Cannot put the new app in place.";
+    error = restored ? "Cannot put the new app in place."
+                     : "Cannot put the new app in place. The previous app is at " + backup.string();
     return false;
   }
 
