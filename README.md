@@ -104,18 +104,18 @@ Added in the macOS launcher:
 
 The launcher installs the game from a **decrypted PS4 `.pkg`** that you own. It reads the package, checks it, and unpacks it into the game folder. The `.pkg` itself is only read, and you can delete it afterwards.
 
-**Only USA `CUSA05083` version 1.00 and Europe `CUSA05262` versions 1.00 and 1.01 run on macOS.** For Europe 1.01, install the 1.00 package first and then the update package. The app does not execute the x86-64 code of the installed game: the first time you press Play, your Mac translates your copy to arm64 and compiles it (a few minutes, once; it needs the Xcode command line tools, `xcode-select --install`). The translation is made from your own `eboot.bin`, so only the editions the translator has been tried on are accepted. Another edition or version has a different `eboot.bin`, so the launcher refuses to install it. The PC port this project is based on supports more editions; that support does not carry over to this app.
+**Only USA `CUSA05083` version 1.00 and Europe `CUSA05262` versions 1.00 and 1.01 run on macOS.** For Europe 1.01, install the 1.00 package first and then the update package: press **Reinstall game…** and choose the update package. Your saves and settings are kept, and the next **Play** builds the 1.01 files once. The app does not execute the x86-64 code of the installed game: the first time you press Play, your Mac translates your copy to arm64 and compiles it (a few minutes, once; it needs the Xcode command line tools, `xcode-select --install`). The translation is made from your own `eboot.bin`, so only the editions the translator has been tried on are accepted. Another edition or version has a different `eboot.bin`, so the launcher refuses to install it. The PC port this project is based on supports more editions; that support does not carry over to this app.
 
 The launcher checks the package before unpacking anything, and the `eboot.bin` hash before installing the result.
 
 > [!WARNING]
 > **A package encrypted for a PS4 console can't be unpacked**, here or on a PC. The port doesn't decrypt anything and doesn't download the game.
 
-**Verified on macOS so far:** USA `CUSA05083` 1.00, played in game, including loading an existing save; Europe `CUSA05262` 1.00 and the 1.01 update over it, played in game and saved.
+**Verified on macOS so far:** USA `CUSA05083` 1.00, played in game, including loading an existing save; Europe `CUSA05262` 1.00 and the 1.01 update over it, played in game, saved and loaded again.
 
 ## Getting started
 
-1. **Download** `Odin-Sphere-Leifthrasir-macOS-arm64-<version>.dmg` and open it.
+1. **Download** `Odin-Sphere-Leifthrasir-macOS-arm64-<version>.dmg` from the [latest release](https://github.com/Alountk/odin-sphere-mac/releases/latest) and open it.
 2. **Drag** *Odin Sphere Leifthrasir* to **Applications**.
 3. **Open it.** The app is signed ad hoc, not with an Apple Developer ID (this is a free project), so macOS blocks it the first time. Try to open it, then go to **System Settings → Privacy & Security** and press **Open Anyway**. You only do this once.
 4. On the **Play** page press **Install game…** and choose your `.pkg`. Wait for **Ready to play** (about 3.3 GB are unpacked).
@@ -173,9 +173,9 @@ The differences with the PC port are small and contained: the recompiled code, t
 | `.app` + disk image, self-contained | ✅ (empty-environment launch verified) |
 | Later chapters, long sessions | ⚠️ not tested yet |
 | Gamepad and audio devices on macOS | ⚠️ not verified |
-| Europe edition `CUSA05262` 1.00 and 1.01 | ✅ played and saved (the app that builds the game on your Mac) |
+| Europe edition `CUSA05262` 1.00 and 1.01 | ✅ played, saved and loaded (the app that builds the game on your Mac) |
 | Other regions, USA 1.01 and Japan 1.02 | ⛔ not supported on macOS |
-| Updates from inside the launcher | ⛔ off on macOS (no update feed yet) |
+| Updating the app from the launcher | ⛔ off on macOS (no update feed yet): download the new disk image |
 
 Known gaps: some rarely used instructions in the game's code are still unsupported by the recompiler, and the fiber switch and host callbacks into guest code have not been exercised. Detailed notes live in [`odd/HANDOFF.md`](odd/HANDOFF.md) and the working log in [`odd/tasks/odin-sphere-mac.md`](odd/tasks/odin-sphere-mac.md).
 
