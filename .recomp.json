@@ -4,29 +4,26 @@
   "system": "PS4",
   "type": "recomp",
   "original": {
-    "revision": "01.00",
-    "serial": "CUSA05083"
+    "serial": "CUSA05262"
   },
-  "project": "Odin Sphere Leifthrasir PC Port",
+  "project": "Odin Sphere Leifthrasir macOS Port",
   "status": "released",
   "targets": [
-    "Windows",
-    "Linux",
-    "Steam Deck"
+    "macOS"
   ],
-  "toolchain": "shadPS4-derived runtime",
-  "approach": "Original PS4 x86-64 game code running directly on Windows and Linux through replacement PS4 system libraries and a Vulkan renderer derived from shadPS4",
+  "toolchain": "shadPS4-derived runtime, KosmicKrisp (Vulkan on Metal)",
+  "approach": "The game's x86-64 code is translated to arm64 on the player's own Mac the first time they press Play, and runs natively on Apple Silicon. A Vulkan renderer derived from shadPS4 runs on Metal through the bundled KosmicKrisp driver.",
   "maintainers": [
     {
-      "name": "saulob",
-      "link": "https://github.com/saulob"
+      "name": "Alountk",
+      "link": "https://github.com/Alountk"
     }
   ],
-  "notes": "Public native Windows release with an experimental Linux/Steam Deck AppImage. Supports the USA base package (CUSA05083 1.00) with its 1.01 update, the Japanese base (CUSA01290 1.00) with its 1.02 update, the European base (CUSA05262 1.00) with its 1.01 update and both CUSA03873 1.00 packages (Hong Kong and Asia). Includes the TRG launcher and package installer, Portuguese (Brazil) and English menus and subtitles, native cheats, controller rebinding, render resolutions up to 4K, ultrawide aspect ratios, FSR 1 and RCAS, SMAA, GPU selection, experimental OpenGL and Direct3D 11 renderers, Xbox controller prompts, local trophies, Skip intro, a self-updater and portable user data. No game files are included.",
+  "notes": "Fork of saulob's PC port (saulob/odin-sphere-leifthrasir-pc) for Apple Silicon, macOS 26 or newer. Supports the USA base (CUSA05083 1.00) and the Europe base (CUSA05262 1.00) with its 1.01 update; other editions are not supported on macOS. No game files are included in the download: the translated game is generated on the player's Mac from their own copy.",
   "links": [
     {
-      "label": "Reddit announcement",
-      "url": "https://www.reddit.com/r/recomps/comments/1xh6pjl/odin_sphere_leifthrasir_native_pc_port_released/"
+      "label": "PC port this project is based on",
+      "url": "https://github.com/saulob/odin-sphere-leifthrasir-pc"
     }
   ]
 }
