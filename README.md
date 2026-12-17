@@ -67,7 +67,7 @@ Odin Sphere Leifthrasir is the work of a small studio. If you enjoy it here, ple
 | **Game code** | Runs the game's x86-64 code directly | Translates and compiles your own copy to arm64 on the first **Play** |
 | **Graphics** | Vulkan | Vulkan on Metal, through KosmicKrisp |
 | **Editions** | More regions and their updates | USA `CUSA05083` 1.00 and Europe `CUSA05262` 1.00 and 1.01 only |
-| **Updates** | One click, from the launcher | Off: download the new disk image |
+| **Updates** | One click, from the launcher (Windows ZIP, Linux AppImage) | One click too: the launcher takes the new disk image from this repository's [releases](https://github.com/Alountk/odin-sphere-mac/releases) and replaces the app ([details](#updating-the-app)) |
 | **Game's English text** | Part of the source and the build | Not included: the supported editions use their own |
 
 Added in the macOS launcher:
@@ -123,6 +123,14 @@ The launcher checks the package before unpacking anything, and the `eboot.bin` h
 
 Keyboard in the launcher: **Enter** plays, **Cmd+S** saves the settings, **Cmd+Q** quits.
 
+### Updating the app
+
+The launcher checks this repository's [latest release](https://github.com/Alountk/odin-sphere-mac/releases/latest) when it starts. If there is a newer one, a banner offers **UPDATE NOW**: it downloads the disk image, checks it against the SHA-256 published by GitHub (or the `.sha256` file next to it), replaces the app and reopens it with the launcher shown. Your game, saves and settings live outside the app and are not touched.
+
+- It only replaces an app that is in a folder you can write to (**Applications** on most Macs). Otherwise the banner says so, and you can still download the disk image yourself.
+- It refuses a disk image that does not hold exactly one app with the same bundle identifier and a valid code signature, and leaves the installed app as it was.
+- The first update needs the disk image by hand: versions up to 0.3.4 do not have the updater.
+
 ## The launcher
 
 - **Play:** install or reinstall the game, the **Ready to play** status, **Show this launcher**.
@@ -175,7 +183,7 @@ The differences with the PC port are small and contained: the recompiled code, t
 | Gamepad and audio devices on macOS | ⚠️ not verified |
 | Europe edition `CUSA05262` 1.00 and 1.01 | ✅ played, saved and loaded (the app that builds the game on your Mac) |
 | Other regions, USA 1.01 and Japan 1.02 | ⛔ not supported on macOS |
-| Updating the app from the launcher | ⛔ off on macOS (no update feed yet): download the new disk image |
+| Updating the app from the launcher | ✅ downloads the new disk image and replaces the app (tested on a copy of the app, against a real release) |
 
 Known gaps: some rarely used instructions in the game's code are still unsupported by the recompiler, and the fiber switch and host callbacks into guest code have not been exercised. Detailed notes live in [`odd/HANDOFF.md`](odd/HANDOFF.md) and the working log in [`odd/tasks/odin-sphere-mac.md`](odd/tasks/odin-sphere-mac.md).
 
@@ -183,7 +191,7 @@ Known gaps: some rarely used instructions in the game's code are still unsupport
 
 1. Other editions and updates (USA 1.01, Japan, Asia): each needs its own try.
 2. Check the first start on a clean Mac: no Homebrew, no Xcode command line tools, 8 GB of memory (a macOS virtual machine in UTM can do it). Not urgent.
-3. Later chapters and long sessions, gamepad and audio devices on macOS, an update feed for the launcher.
+3. Later chapters and long sessions, gamepad and audio devices on macOS.
 
 ## Building from source
 

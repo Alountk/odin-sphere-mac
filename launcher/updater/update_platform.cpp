@@ -26,6 +26,11 @@
 #include <cerrno>
 #include <csignal>
 #include <fcntl.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#include <limits.h>
+#include <mach-o/dyld.h>
+#endif
 #include <spawn.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -233,6 +238,34 @@ bool ApplyAppImageUpdate(const std::filesystem::path&, const std::filesystem::pa
 
 #else
 
+#ifdef __APPLE__
+
+std::vector<std::string> CurrentProcessArguments() {
+  std::vector<std::string> result;
+  const int count = *_NSGetArgc();
+  char** values = *_NSGetArgv();
+  for (int i = 1; values && i < count; ++i) {
+    result.emplace_back(values[i]);
+  }
+  return result;
+}
+
+std::filesystem::path CurrentExecutablePath() {
+  std::vector<char> buffer(PATH_MAX);
+  uint32_t size = uint32_t(buffer.size());
+  if (_NSGetExecutablePath(buffer.data(), &size) != 0) {
+    buffer.resize(size);
+    if (_NSGetExecutablePath(buffer.data(), &size) != 0) {
+      return {};
+    }
+  }
+  std::error_code ec;
+  const std::filesystem::path resolved = std::filesystem::canonical(buffer.data(), ec);
+  return ec ? std::filesystem::path() : resolved;
+}
+
+#else
+
 std::vector<std::string> CurrentProcessArguments() {
   std::vector<std::string> result;
   FILE* file = std::fopen("/proc/self/cmdline", "rb");
@@ -272,6 +305,8 @@ std::filesystem::path CurrentExecutablePath() {
     buffer.resize(buffer.size() * 2);
   }
 }
+
+#endif
 
 bool HasOriginalAppImage(std::filesystem::path& path) {
   const char* appimage = std::getenv("APPIMAGE");

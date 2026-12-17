@@ -395,10 +395,7 @@ public:
         UseTextLanguageOf(settings_);
         launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
         updater_ = std::make_unique<trg::update::UpdateController>(MakeUpdateConfig(InstallDir(), OSL_PORT_VERSION));
-#ifndef __APPLE__
-        // The upstream releases hold Windows and Linux packages only; the macOS port has no update feed yet.
         updater_->StartCheck();
-#endif
         ApplySavedPrompts();
 
         outcome = Outcome::kRunning;

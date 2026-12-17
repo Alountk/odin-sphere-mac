@@ -29,7 +29,7 @@ enum class UpdateState {
   kFailed,
 };
 
-enum class UpdatePackageKind { kZip, kAppImage };
+enum class UpdatePackageKind { kZip, kAppImage, kAppBundle };
 
 struct UpdateConfig {
   std::string current_version;
@@ -49,6 +49,8 @@ struct UpdateConfig {
   std::function<std::string(const SemanticVersion&)> package_root;
   std::filesystem::path install_dir;
   std::filesystem::path appimage_path;
+  // The installed <name>.app a disk image replaces (kAppBundle, macOS).
+  std::filesystem::path app_bundle_path;
   std::filesystem::path restart_executable;
   std::vector<std::string> restart_arguments;
   std::vector<std::string> required_staged_files;

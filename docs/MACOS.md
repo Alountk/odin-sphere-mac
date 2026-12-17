@@ -33,6 +33,15 @@ The recompiled game is generated from your own copy and is never committed or di
 game on the player's Mac into their data folder. `tools/package-macos.sh` runs `tools/check-bundle-no-game-code.sh` and
 refuses a bundle that holds translated code (`--allow-game-code` is for local use and cannot make a disk image).
 
+## Releasing
+
+`tools/package-macos.sh --dmg` writes `Odin-Sphere-Leifthrasir-macOS-arm64-v<version>.dmg` and `…-v<version>.sha256` in
+`dist/`. Publish the disk image as a release asset (tag `v<version>`, a normal release, not a draft or pre-release): the
+launcher's self-update (`launcher/updater/app_bundle.cpp`) reads `releases/latest` of this repository, looks for the
+asset with exactly that name and trusts the SHA-256 GitHub shows for it, or the `.sha256` asset if there is one. A release
+without either is never installed. To try it without a newer release, run the app with `ODIN_UPDATE_TEST=1
+ODIN_UPDATE_TEST_CURRENT_VERSION=0.0.1` (use a copy of the app: it replaces the bundle it runs from).
+
 ## Licenses
 
 See `THIRD-PARTY-NOTICES-MACOS.md` (also inside the app bundle, in `Contents/Resources`).

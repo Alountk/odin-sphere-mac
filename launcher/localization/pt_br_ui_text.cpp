@@ -557,6 +557,23 @@ Cannot create the update workspace.	Não foi possível criar a área de trabalho
 This development build is not updated automatically. Use a release package.	Esta build de desenvolvimento não é atualizada automaticamente. Use um pacote de versão.
 The update helper is missing from this installation. Reinstall this release to enable automatic updates.	O auxiliar de atualização não está presente nesta instalação. Reinstale esta versão para ativar as atualizações automáticas.
 Automatic installation is available in the AppImage build.	A instalação automática está disponível na build AppImage.
+This development build is not updated automatically. Use a release disk image.	Esta build de desenvolvimento não é atualizada automaticamente. Use uma imagem de disco de versão.
+The app is in a folder you cannot change. Move it to Applications, or download the new disk image.	O app está em uma pasta que você não pode alterar. Mova-o para Aplicativos ou baixe a nova imagem de disco.
+Disk image updates are only available on macOS.	As atualizações por imagem de disco só estão disponíveis no macOS.
+The downloaded disk image is missing.	A imagem de disco baixada não foi encontrada.
+The installed app could not be found.	Não foi possível encontrar o app instalado.
+The installed app has no bundle identifier.	O app instalado não tem identificador de pacote.
+Cannot find a free temporary name next to the installed app.	Não foi possível encontrar um nome temporário livre ao lado do app instalado.
+The disk image could not be opened.	Não foi possível abrir a imagem de disco.
+The disk image does not hold exactly one app.	A imagem de disco não contém exatamente um app.
+The disk image holds a different app.	A imagem de disco contém um app diferente.
+The new app has no program to start.	O novo app não tem programa para iniciar.
+The new app's signature is not valid.	A assinatura do novo app não é válida.
+Cannot copy the new app next to the installed one.	Não foi possível copiar o novo app para ao lado do instalado.
+The copied app's signature is not valid.	A assinatura do app copiado não é válida.
+Cannot move the installed app aside.	Não foi possível afastar o app instalado.
+Cannot put the new app in place.	Não foi possível colocar o novo app no lugar.
+The previous app could not be restored.	O app anterior não pôde ser restaurado.
 The update job contains an invalid path.	A tarefa de atualização contém um caminho inválido.
 The update job contains an invalid argument.	A tarefa de atualização contém um argumento inválido.
 Cannot write the update job.	Não foi possível gravar a tarefa de atualização.

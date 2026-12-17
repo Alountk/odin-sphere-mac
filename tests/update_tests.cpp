@@ -17,8 +17,12 @@
 #include <vector>
 
 #include <miniz.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "update_config.h"
+#include "updater/app_bundle.h"
 #include "updater/github_release.h"
 #include "updater/install_transaction.h"
 #include "updater/sha256.h"
@@ -122,18 +126,27 @@ private:
 std::string HostPackageName(const SemanticVersion& version) {
 #ifdef _WIN32
     return osl::WindowsPackageName(version);
+#elif defined(__APPLE__)
+    return osl::MacPackageName(version);
 #else
     return osl::LinuxPackageName(version);
 #endif
 }
 
+// The release pages of the repository the updater reads (the macOS port's own on macOS).
+std::string ReleaseTagUrl(std::string_view tag) {
+    std::string url = osl::kDownloadUrlPrefix;
+    url.replace(url.size() - std::string_view("download/").size(), std::string::npos, "tag/");
+    return url + std::string(tag);
+}
+
 std::string ReleaseJson(std::string_view tag, bool draft = false, bool prerelease = false,
-                        std::string_view asset_url = "https://github.com/saulob/odin-sphere-leifthrasir-pc/releases/download/x.zip") {
+                        std::string asset_url = std::string(osl::kDownloadUrlPrefix) + "x.zip") {
     const std::optional<SemanticVersion> version = ParseVersion(tag);
     const std::string zip = version ? HostPackageName(*version) : "x.zip";
     return std::string(R"({"tag_name":")") + std::string(tag) + R"(","draft":)" + (draft ? "true" : "false") +
            R"(,"prerelease":)" + (prerelease ? "true" : "false") +
-           R"(,"html_url":"https://github.com/saulob/odin-sphere-leifthrasir-pc/releases/tag/)" + std::string(tag) +
+           R"(,"html_url":")" + ReleaseTagUrl(tag) +
            R"(","assets":[{"name":")" + zip + R"(","browser_download_url":")" + std::string(asset_url) +
            R"(","size":1234,"digest":"sha256:)" + std::string(64, 'a') + R"("}]})";
 }
@@ -635,7 +648,7 @@ void TestUpdateCheck() {
     CHECK(available.state == UpdateState::kAvailable && ShowsUpdateBanner(available));
     CHECK(available.latest_version == "0.2.0" && available.current_version == "0.1.0");
     CHECK(available.asset_name == HostPackageName(*ParseVersion("0.2.0")));
-    CHECK(available.release_url == "https://github.com/saulob/odin-sphere-leifthrasir-pc/releases/tag/v0.2.0");
+    CHECK(available.release_url == ReleaseTagUrl("v0.2.0"));
 
     // An invalid local version disables the check instead of offering anything.
     UpdateController invalid(CheckConfig(temp.path, json, "dev"));
@@ -671,7 +684,9 @@ void TestConfig() {
     CHECK(osl::LinuxChecksumName(version) == "OdinSphereLeifthrasirPC-v0.2.0-x86_64.sha256");
     CHECK(osl::WindowsPackageRoot(version) == "OdinSphereLeifthrasirPC-v0.2.0-windows-x64");
     CHECK(osl::WindowsPackageRoot(version) == kPackageRoot);
+#ifndef __APPLE__
     CHECK(std::string(osl::kReleasesUrl) == "https://api.github.com/repos/saulob/odin-sphere-leifthrasir-pc/releases/latest");
+#endif
     CHECK(std::string(osl::kGameExecutable) == "odin_sphere_leifthrasir.exe");
 
     CHECK(osl::UpdateRestartArguments({}) == std::vector<std::string>({"--launcher"}));
@@ -705,10 +720,36 @@ void TestConfig() {
     const std::filesystem::path build_tree = temp.path / "repo" / "build" / "cmake" / "clang64" / "bin";
     WriteFile(build_tree / "trg-updater.exe", "helper");
     CHECK(!osl::MakeUpdateConfig(build_tree, "0.1.0").install_supported);
+#elif defined(__APPLE__)
+    CHECK(without_helper.package_kind == UpdatePackageKind::kAppBundle);
+    CHECK(!without_helper.install_supported && !without_helper.install_unsupported_reason.empty());
+    const SemanticVersion mac_version = *ParseVersion("0.2.0");
+    CHECK(without_helper.asset_name(mac_version) == "Odin-Sphere-Leifthrasir-macOS-arm64-v0.2.0.dmg");
+    CHECK(without_helper.checksum_asset_name(mac_version) == "Odin-Sphere-Leifthrasir-macOS-arm64-v0.2.0.sha256");
+    CHECK(without_helper.releases_url == "https://api.github.com/repos/Alountk/odin-sphere-mac/releases/latest");
+    CHECK(without_helper.download_url_prefix == "https://github.com/Alountk/odin-sphere-mac/releases/download/");
+    {
+        const std::filesystem::path macos = temp.path / "Odin Sphere Leifthrasir.app" / "Contents" / "MacOS";
+        WriteFile(macos / "odin_sphere_leifthrasir", "program");
+        const UpdateConfig bundled = osl::MakeUpdateConfig(macos, "0.1.0");
+        CHECK(bundled.install_supported && bundled.install_unsupported_reason.empty());
+        CHECK(bundled.app_bundle_path == temp.path / "Odin Sphere Leifthrasir.app");
+        // A folder the player cannot write to cannot be updated in place.
+        const std::filesystem::path locked = temp.path / "locked";
+        WriteFile(locked / "Odin Sphere Leifthrasir.app" / "Contents" / "MacOS" / "odin_sphere_leifthrasir", "program");
+        std::filesystem::permissions(locked, std::filesystem::perms::owner_write, std::filesystem::perm_options::remove);
+        const UpdateConfig readonly = osl::MakeUpdateConfig(locked / "Odin Sphere Leifthrasir.app" / "Contents" / "MacOS", "0.1.0");
+        std::filesystem::permissions(locked, std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
+        CHECK(!readonly.install_supported && !readonly.install_unsupported_reason.empty());
+    }
 #else
     CHECK(without_helper.package_kind == UpdatePackageKind::kAppImage);
 #endif
+#ifdef __APPLE__
+    CHECK(without_helper.user_agent == "OdinSphereLeifthrasirMac-Updater/0.1.0");
+#else
     CHECK(without_helper.user_agent == "OdinSphereLeifthrasirPC-Updater/0.1.0");
+#endif
     CHECK(without_helper.current_version == "0.1.0");
     CHECK(!without_helper.restart_arguments.empty() && without_helper.restart_arguments.back() == "--launcher");
 
@@ -733,6 +774,190 @@ void TestConfig() {
     }
     CHECK(osl::MakeUpdateConfig(release, "0.1.0").current_version == "0.1.0");
 }
+
+void TestAppBundlePath() {
+    std::printf("the app bundle is found from the running program\n");
+    const std::filesystem::path root = "/Applications/Odin Sphere Leifthrasir.app";
+    CHECK(AppBundleOfInstallDir(root / "Contents" / "MacOS") == root);
+    CHECK(AppBundleOfInstallDir("/Users/a b/Apps/Odin.app/Contents/MacOS") == "/Users/a b/Apps/Odin.app");
+    CHECK(AppBundleOfInstallDir("/repo/build/cmake/macos-arm64/bin").empty());
+    CHECK(AppBundleOfInstallDir("/Applications/Odin.app/Contents/Resources").empty());
+    CHECK(AppBundleOfInstallDir("/Applications/Odin.app/Contents").empty());
+    CHECK(AppBundleOfInstallDir("/Applications/Odin/Contents/MacOS").empty());
+    CHECK(AppBundleOfInstallDir("/Applications/Odin.app/MacOS").empty());
+    CHECK(AppBundleOfInstallDir({}).empty());
+}
+
+#ifdef __APPLE__
+// A signed stand-in for the app: a script that records how it was started next to the bundle.
+void MakeFakeApp(const std::filesystem::path& app, const std::string& identifier, const std::string& marker,
+                 bool executable = true) {
+    WriteFile(app / "Contents" / "Info.plist",
+              "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>"
+              "<key>CFBundleIdentifier</key><string>" + identifier + "</string>"
+              "<key>CFBundleExecutable</key><string>fake</string>"
+              "<key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n");
+    WriteFile(app / "Contents" / "Resources" / "marker.txt", marker);
+    const std::filesystem::path program = app / "Contents" / "MacOS" / "fake";
+    WriteFile(program,
+              "#!/bin/sh\nk=other; [ -p /dev/fd/1 ] && k=pipe\nprintf '%s|%s|%s|%s\\n' \"$*\" \"${ODIN_UPDATE_TEST-unset}\" \"$k\" \"$(cat \"$(dirname \"$0\")/../Resources/marker.txt\")\" "
+              "> \"$(dirname \"$0\")/../../../ran.txt\"\n");
+    if (executable) {
+        std::filesystem::permissions(program, std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec |
+                                                  std::filesystem::perms::others_exec,
+                                     std::filesystem::perm_options::add);
+    }
+    const std::string quoted = "'" + app.string() + "'";
+    CHECK(std::system(("codesign --force --deep -s - " + quoted + " >/dev/null 2>&1").c_str()) == 0);
+}
+
+std::filesystem::path MakeDiskImage(const std::filesystem::path& app, const std::filesystem::path& dmg) {
+    const std::filesystem::path stage = dmg.parent_path() / (dmg.stem().string() + "-stage");
+    std::filesystem::create_directories(stage);
+    CHECK(std::system(("ditto '" + app.string() + "' '" + (stage / app.filename()).string() + "'").c_str()) == 0);
+    CHECK(std::system(("hdiutil create -quiet -volname Test -srcfolder '" + stage.string() +
+                       "' -format UDZO '" + dmg.string() + "' >/dev/null 2>&1")
+                          .c_str()) == 0);
+    return dmg;
+}
+
+std::string WaitForFile(const std::filesystem::path& path) {
+    for (int i = 0; i < 60; ++i) {
+        if (std::filesystem::exists(path)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            return ReadFile(path);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return {};
+}
+
+int CountEntries(const std::filesystem::path& folder) {
+    int count = 0;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(folder, ec)) {
+        (void)entry;
+        ++count;
+    }
+    return count;
+}
+
+void TestAppBundleUpdate() {
+    std::printf("the app bundle is replaced from a disk image, or left alone\n");
+    TempDir temp("bundle");
+    const std::filesystem::path installs = temp.path / "installs";
+    const std::filesystem::path app = installs / "Odin Test.app";
+    const auto fresh_install = [&] {
+        std::filesystem::remove_all(installs);
+        std::filesystem::create_directories(installs);
+        MakeFakeApp(app, "com.example.osl", "old");
+        std::filesystem::remove(installs / "ran.txt");
+    };
+    const auto untouched = [&](const char* what) {
+        std::printf("  %s\n", what);
+        CHECK(ReadFile(app / "Contents" / "Resources" / "marker.txt") == "old");
+        CHECK(CountEntries(installs) == 1);
+        CHECK(!std::filesystem::exists(installs / "ran.txt"));
+    };
+
+    const std::filesystem::path good_source = temp.path / "good" / "Odin Test.app";
+    std::filesystem::create_directories(good_source.parent_path());
+    MakeFakeApp(good_source, "com.example.osl", "new");
+    const std::filesystem::path good = MakeDiskImage(good_source, temp.path / "good.dmg");
+
+    {
+        fresh_install();
+        ScopedVariable switch_on(kUpdateTestSwitch, "1");
+        std::string error;
+        CHECK(ApplyAppBundleUpdate(good, app, {"--user", "my data", "--launcher"}, 0, error));
+        CHECK(error.empty());
+        CHECK(ReadFile(app / "Contents" / "Resources" / "marker.txt") == "new");
+        // Only the app is left next to the app (no backup, no copy), and the restart did not inherit the test switch.
+        CHECK(WaitForFile(installs / "ran.txt") == "--user my data --launcher|unset|other|new\n");
+        CHECK(CountEntries(installs) == 2);
+        CHECK(std::system(("codesign --verify --deep --strict '" + app.string() + "' 2>/dev/null").c_str()) == 0);
+    }
+
+    {
+        // The new app waits for the old one to end: it never runs beside it.
+        fresh_install();
+        FILE* pipe = popen("sleep 3 >/dev/null 2>&1 & echo $!", "r");
+        unsigned long old_pid = 0;
+        CHECK(pipe && std::fscanf(pipe, "%lu", &old_pid) == 1 && old_pid > 0);
+        if (pipe) {
+            pclose(pipe);
+        }
+        std::string error;
+        CHECK(ApplyAppBundleUpdate(good, app, {"--launcher"}, old_pid, error));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+        CHECK(!std::filesystem::exists(installs / "ran.txt"));
+        CHECK(WaitForFile(installs / "ran.txt") == "--launcher|unset|other|new\n");
+    }
+    {
+        // The old app's standard output is a pipe that breaks when it exits; the new app must not inherit it.
+        fresh_install();
+        int fds[2];
+        CHECK(pipe(fds) == 0);
+        std::string error;
+        const int saved = dup(STDOUT_FILENO);
+        dup2(fds[1], STDOUT_FILENO);
+        close(fds[1]);
+        const bool applied = ApplyAppBundleUpdate(good, app, {"--launcher"}, 0, error);
+        dup2(saved, STDOUT_FILENO);
+        close(saved);
+        close(fds[0]);  // the reader is gone, as when the old app has exited
+        CHECK(applied);
+        CHECK(WaitForFile(installs / "ran.txt") == "--launcher|unset|other|new\n");
+    }
+
+    fresh_install();
+    {
+        const std::filesystem::path other_source = temp.path / "other" / "Odin Test.app";
+        std::filesystem::create_directories(other_source.parent_path());
+        MakeFakeApp(other_source, "com.example.other", "new");
+        std::string error;
+        CHECK(!ApplyAppBundleUpdate(MakeDiskImage(other_source, temp.path / "other.dmg"), app, {}, 0, error));
+        CHECK(!error.empty());
+        untouched("a different app is refused");
+    }
+    {
+        const std::filesystem::path broken_source = temp.path / "broken" / "Odin Test.app";
+        std::filesystem::create_directories(broken_source.parent_path());
+        MakeFakeApp(broken_source, "com.example.osl", "new");
+        WriteFile(broken_source / "Contents" / "Resources" / "marker.txt", "changed after signing");
+        std::string error;
+        CHECK(!ApplyAppBundleUpdate(MakeDiskImage(broken_source, temp.path / "broken.dmg"), app, {}, 0, error));
+        CHECK(!error.empty());
+        untouched("an app whose signature does not hold is refused");
+    }
+    {
+        WriteFile(temp.path / "garbage.dmg", "not a disk image");
+        std::string error;
+        CHECK(!ApplyAppBundleUpdate(temp.path / "garbage.dmg", app, {}, 0, error));
+        CHECK(!error.empty());
+        untouched("a file that is not a disk image is refused");
+    }
+    {
+        std::string error;
+        CHECK(!ApplyAppBundleUpdate(temp.path / "missing.dmg", app, {}, 0, error) && !error.empty());
+        error.clear();
+        CHECK(!ApplyAppBundleUpdate(good, installs / "Not an app", {}, 0, error) && !error.empty());
+        error.clear();
+        CHECK(!ApplyAppBundleUpdate(good, app / "Contents", {}, 0, error) && !error.empty());
+        untouched("a missing disk image or a target that is not an app is refused");
+    }
+    {
+        // The new app has no program that can run: it is refused before anything is moved.
+        const std::filesystem::path dead_source = temp.path / "dead" / "Odin Test.app";
+        std::filesystem::create_directories(dead_source.parent_path());
+        MakeFakeApp(dead_source, "com.example.osl", "new", false);
+        std::string error;
+        CHECK(!ApplyAppBundleUpdate(MakeDiskImage(dead_source, temp.path / "dead.dmg"), app, {}, 0, error));
+        CHECK(!error.empty());
+        untouched("an app that cannot start is refused");
+    }
+}
+#endif
 
 void TestVersionSource() {
     std::printf("one version source\n");
@@ -879,6 +1104,10 @@ TestUrlPolicy();
     TestConfig();
     TestVersionSource();
     TestAppImageTarget();
+    TestAppBundlePath();
+#ifdef __APPLE__
+    TestAppBundleUpdate();
+#endif
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

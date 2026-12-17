@@ -128,7 +128,7 @@ add_custom_command(OUTPUT ${OSL_TITLE_PATCH_SOURCE}
     COMMENT "Embedding title/title-exit.dcpx")
 
 # The launcher's self-update from GitHub releases (update_config.cpp, updater/).
-set(OSL_UPDATER_SOURCES updater/github_release.cpp updater/json.cpp updater/sha256.cpp updater/update_controller.cpp
+set(OSL_UPDATER_SOURCES updater/app_bundle.cpp updater/github_release.cpp updater/json.cpp updater/sha256.cpp updater/update_controller.cpp
     updater/update_job.cpp updater/update_paths.cpp updater/update_platform.cpp updater/update_zip.cpp updater/version.cpp)
 
 add_library(osl_launcher STATIC host.cpp incident_page.cpp launcher.cpp my_reports_page.cpp package_browser.cpp problem_dialog.cpp shift_key.cpp
