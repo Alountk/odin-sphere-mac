@@ -5,7 +5,12 @@
 #include <cstdlib>
 #include <optional>
 
+#ifdef __APPLE__
+#include <unistd.h>
+#endif
+
 #include "paths.h"
+#include "updater/app_bundle.h"
 #include "updater/update_paths.h"
 #include "updater/update_platform.h"
 #include "utf8.h"
@@ -65,6 +70,14 @@ std::string LinuxChecksumName(const trg::update::SemanticVersion& version) {
     return std::string(trg::update::kReleaseName) + "-v" + version.CoreString() + "-x86_64.sha256";
 }
 
+std::string MacPackageName(const trg::update::SemanticVersion& version) {
+    return "Odin-Sphere-Leifthrasir-macOS-arm64-v" + version.CoreString() + ".dmg";
+}
+
+std::string MacChecksumName(const trg::update::SemanticVersion& version) {
+    return "Odin-Sphere-Leifthrasir-macOS-arm64-v" + version.CoreString() + ".sha256";
+}
+
 std::vector<std::string> UpdateRestartArguments(std::vector<std::string> arguments) {
     std::erase_if(arguments, [](const std::string& argument) {
         return argument == kSkipLauncherArgument || argument == kForceLauncherArgument;
@@ -80,7 +93,11 @@ trg::update::UpdateConfig MakeUpdateConfig(const std::filesystem::path& install_
     config.current_version = std::string(current_version);
     config.releases_url = kReleasesUrl;
     config.download_url_prefix = kDownloadUrlPrefix;
+#ifdef __APPLE__
+    config.user_agent = "OdinSphereLeifthrasirMac-Updater/" + config.current_version;
+#else
     config.user_agent = "OdinSphereLeifthrasirPC-Updater/" + config.current_version;
+#endif
     config.install_dir = install_dir;
     config.restart_arguments = UpdateRestartArguments(trg::update::CurrentProcessArguments());
     config.log = Log;
@@ -98,6 +115,20 @@ trg::update::UpdateConfig MakeUpdateConfig(const std::filesystem::path& install_
         config.install_unsupported_reason =
             "The update helper is missing from this installation. Reinstall this release to enable automatic updates.";
     } else {
+        config.install_supported = true;
+    }
+#elif defined(__APPLE__)
+    config.package_kind = UpdatePackageKind::kAppBundle;
+    config.asset_name = MacPackageName;
+    config.checksum_asset_name = MacChecksumName;
+    const std::filesystem::path bundle = trg::update::AppBundleOfInstallDir(install_dir);
+    if (bundle.empty()) {
+        config.install_unsupported_reason = "This development build is not updated automatically. Use a release disk image.";
+    } else if (access(bundle.parent_path().c_str(), W_OK) != 0) {
+        config.install_unsupported_reason =
+            "The app is in a folder you cannot change. Move it to Applications, or download the new disk image.";
+    } else {
+        config.app_bundle_path = bundle;
         config.install_supported = true;
     }
 #else

@@ -168,4 +168,8 @@ if [[ "${MAKE_DMG:-0}" == "1" ]]; then
   hdiutil create -quiet -volname "$APP_NAME" -srcfolder "$STAGE" -format UDZO "$DMG"
   rm -rf "$STAGE"
   echo "disk image ready: $DMG ($(du -sh "$DMG" | cut -f1))"
+  # The launcher's self-update checks the disk image against this file (publish both with the release).
+  SUM="${DMG%.dmg}.sha256"
+  (cd "$OUT_DIR" && shasum -a 256 "$(basename "$DMG")" > "$(basename "$SUM")")
+  echo "checksum ready: $SUM"
 fi

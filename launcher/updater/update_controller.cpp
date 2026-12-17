@@ -11,6 +11,7 @@
 
 #include <trg/download.h>
 
+#include "updater/app_bundle.h"
 #include "updater/sha256.h"
 #include "updater/update_job.h"
 #include "updater/update_paths.h"
@@ -538,6 +539,15 @@ bool UpdateController::BeginInstall() {
     Fail("The update helper is only used on Windows.", RetryKind::kInstall, false);
     return false;
 #endif
+  }
+
+  if (config_.package_kind == UpdatePackageKind::kAppBundle) {
+    if (!ApplyAppBundleUpdate(download_path_, config_.app_bundle_path, config_.restart_arguments, CurrentProcessId(), error)) {
+      Fail(error, RetryKind::kInstall, false);
+      return false;
+    }
+    Log(config_, "Updated app started");
+    return true;
   }
 
   if (!ApplyAppImageUpdate(download_path_, config_.appimage_path, config_.restart_arguments, error)) {
