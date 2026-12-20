@@ -1,0 +1,36 @@
+# macOS launcher findings and release plan
+Objective: fix what the settings walk-through found, in small versions. Branch per version. Runner: `osl-*` test targets built by `tools/build-macos.sh --game-dylib`.
+Status: findings recorded 2026-12-20 on a clean profile with the v0.3.5 app and the Europe 1.01 game. Nothing here is fixed yet.
+
+## Findings
+Each one says what was seen and how sure we are.
+
+- F1 The launcher does not come back when the game closes. Cause (read in code, not tested): on macOS the game runs inside the launcher process (`StartGameLibrary`, `launcher/launcher.cpp`), so the process ends with the game.
+- F2 Render resolution has no effect. Seen: log says `render target 3840x2160 (4K)` but `VideoOut source 1920x1080`. Likely cause (not proven): `osl_apply_resolution` rewrites x86 code in the loaded image (`src/loader.c`), which the translated arm64 code never runs.
+- F3 Anisotropic filtering 16x: the log says `texture filtering 16x`. Whether it shows on screen is not checked.
+- F4 In borderless fullscreen there is no title bar, so FPS and resolution in the title are not visible. `show_fps` may draw an overlay: not checked.
+- F5 The window does not ask for high pixel density: on the 5120x2880 display the swapchain is 2560x1440 (`gpu/shim/window.cpp`, no high pixel density property). Deduced from code and log, not tested.
+- F6 "Import key file" (trophies) always answers that zenity or kdialog is missing (`launcher/trophy_page.cpp` checks Linux tools). Entering the key by hand works.
+- F7 Fixed text "Automatic: Xbox controllers work without setup." (`launcher/launcher.cpp`).
+- F8 Assigned buttons are always named in Xbox style (`src/osl_pad.c` label table), whatever the controller is. The assignment itself is correct.
+- F9 The Bug report privacy text talks about sending data, but on macOS only GitHub is opened.
+- F10 "Send report" is disabled with no clear reason: macOS has no report service on purpose (`launcher/incident_page.cpp`).
+- F11 Cheats have no effect (experience multiplier 100x gave normal experience). Same likely cause as F2: `install_cheats` patches x86 code. Skip intro, bookshelf unlock and the title menu exit use the same mechanism and are untested.
+- F12 Trophy list needs the user's own PS4 trophy key, which this project does not provide. Idea only: a list of our own (rights of the icons and texts to check first).
+
+Works: language (launcher has only English and Portuguese (Brazil)), VSync and frame limit (120 shown with VSync off), display modes, trophy key entry, GitHub issues link (now this repository), updater.
+
+## Plan
+- v0.3.6 launcher text and labels (low risk, no game behaviour): F6, F7, F8, F9, F10, F4 (check `show_fps` first), F3 (check on screen).
+- v0.4.0 launcher lifecycle and display: F1 (run the game in a child process and reopen the launcher), F5.
+- v0.5.0 patches on translated code: first prove the cause of F2 and F11, then make resolution, cheats and the other patches work on the translated game. Largest item.
+- Later: F12, controller handling like OpenCrown.
+
+## Tasks
+- T1 v0.3.6 text and label fixes: pending
+- T2 v0.4.0 launcher return + pixel density: pending
+- T3 v0.5.0 prove and fix patches on translated code: pending
+
+## Log
+- L1 2026-12-20 user: "hagamos el check de los ajustes step by step". Findings F1-F12 came from that session.
+- L2 2026-12-20 user: "creo que lo mejor es primero probarlo todo y luego implementar soluciones por steps y versiones."
