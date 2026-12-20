@@ -91,6 +91,11 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title, GraphicsApi api
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, window_height);
     SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
     SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, true);
+#ifdef __APPLE__
+    // Without this macOS gives a Retina display a window in points and scales the picture up: a 5K display would
+    // present at 2560x1440. The swapchain follows the size in pixels (SDL_GetWindowSizeInPixels).
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
+#endif
 #ifdef _WIN32
     if (api == GraphicsApi::Angle) {
         OpenGL::RequestAngleDirect3D11();

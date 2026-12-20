@@ -42,6 +42,7 @@ inline constexpr char kFrameRateKey[] = "frame_rate";
 inline constexpr char kShowFpsTitleKey[] = "show_fps_title";
 inline constexpr char kShowResolutionTitleKey[] = "show_resolution_title";
 inline constexpr char kShowFrameCounterKey[] = "show_fps";
+inline constexpr char kShowResolutionCounterKey[] = "show_resolution";
 // Keeps the run log of normal sessions; crash logs are kept whatever it says.
 inline constexpr char kDetailedLoggingKey[] = "detailed_logging";
 // Which controller's buttons the game's prompts show; the launcher keeps the installed archives in step with it.

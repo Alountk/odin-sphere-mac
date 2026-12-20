@@ -45,6 +45,7 @@ constexpr ManagedSetting kBaseSettings[] = {
     {kShowFpsTitleKey, "0"},
     {kShowResolutionTitleKey, "0"},
     {kShowFrameCounterKey, "0"},
+    {kShowResolutionCounterKey, "0"},
     {kDetailedLoggingKey, "1"},
     {kControllerPromptsKey, "playstation"},
     {kLauncherXKey, ""},

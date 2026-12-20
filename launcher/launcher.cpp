@@ -217,6 +217,7 @@ constexpr char kShowFpsTitleHelp[] =
 constexpr char kShowResolutionTitleHelp[] =
     "Shows the game's render resolution in the window title: Odin Sphere Leifthrasir | 1920x1080";
 constexpr char kFrameCounterHelp[] = "Shows the game's frame rate in the corner. F2 toggles it while playing.";
+constexpr char kResolutionCounterHelp[] = "Shows the resolution the game draws at, under the frame counter.";
 constexpr char kPortHotkeysHelp[] =
     "Cheats menu opens the in-game cheats while playing. Window mode switches between Windowed and Borderless Fullscreen.";
 constexpr char kControllerPromptsHelp[] = "The button images shown in the game's prompts. They do not change the bindings.";
@@ -1290,6 +1291,7 @@ private:
         ui.Toggle("Frame rate in title", kShowFpsTitleHelp, kShowFpsTitleKey, false, "Off", "On");
         ui.Toggle("Render resolution in title", kShowResolutionTitleHelp, kShowResolutionTitleKey, false, "Off", "On");
         ui.Toggle("Frame counter", kFrameCounterHelp, kShowFrameCounterKey, false, "Hidden", "Shown");
+        ui.Toggle("Resolution counter", kResolutionCounterHelp, kShowResolutionCounterKey, false, "Hidden", "Shown");
         ui.EndRows();
     }
 
