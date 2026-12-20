@@ -22,6 +22,7 @@
 #include <thread>
 #include <unistd.h>
 #include "osl_relaunch.h"
+#include "resolution_sites.h"
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -834,6 +835,29 @@ void TestWindowTitle() {
     const std::string window = ReadFile(root / "gpu" / "shim" / "window.cpp");
     CHECK(window.find(".show_resolution = settings.show_resolution_title") != std::string::npos);
     CHECK(window.find("if (title != title_shown)") != std::string::npos);
+}
+
+// The site list the translator gets: one skip line per resolution site, with the instruction's own bytes.
+void TestResolutionSiteList() {
+    const OslResolutionSite sites[] = {
+        {0x6ad688, 1, {0xbe}, 1920, 0, 0, 0, 0},
+        {0x6ae2a5, 2, {0x41, 0xb8}, 1080, 1, 0, 0, 0},
+        {0x6b5362, 2, {0x48, 0xb8}, 0x44f00000, 0, 0x44870000, 1, 0},
+        {0x6acb67, 7, {0xc7, 0x84, 0x24, 0xf8, 0x00, 0x00, 0x00}, 0x4000000, 0, 0, 0, 1},
+    };
+    CHECK(osl::ResolutionSiteList(sites) ==
+          "site 6ad688 be80070000 skip\n"
+          "site 6ae2a5 41b838040000 skip\n"
+          "site 6b5362 48b80000f04400008744 skip\n"
+          "site 6acb67 c78424f800000000000004 skip\n");
+    CHECK(osl::ResolutionSiteList({}).empty());
+    for (const GameBuild& build : SupportedBuilds()) {
+        const std::string list = osl::ResolutionSiteList(build.resolution_sites);
+        size_t lines = 0;
+        for (const char c : list) lines += c == '\n';
+        CHECK(lines == build.resolution_sites.size());
+        CHECK(list.empty() || list.starts_with("site "));
+    }
 }
 
 // The Resolution counter setting: off by default, saved by the launcher, read by the game, drawn under the frame counter.
@@ -6481,6 +6505,7 @@ int main(int argc, char** argv) {
     TestPadCapture();
     TestPadWiring();
     TestResolutionCounter();
+    TestResolutionSiteList();
 #ifdef __APPLE__
     TestRelaunchAfterGame();
 #endif

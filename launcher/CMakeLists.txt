@@ -33,7 +33,7 @@ add_library(osl_launcher_core STATIC bookshelf.c boot_image.cpp build_diagnostic
     game_install.cpp game_profile.cpp game_source.cpp game_text.cpp game_translation.cpp header_art.cpp latin_font.cpp http_post.cpp incident_client.cpp incident_report.cpp json_lite.cpp log_scrubber.cpp options.cpp
     prologue_translation.cpp
     localization/ui_text.cpp localization/pt_br_ui_text.cpp
-    page_icons.cpp pad_capture.cpp paths.cpp pkg_extract.cpp report_history.cpp resolution.c settings.cpp skip_intro.c title_exit_assets.cpp title_menu_exit.c
+    page_icons.cpp pad_capture.cpp paths.cpp pkg_extract.cpp report_history.cpp resolution.c resolution_sites.cpp settings.cpp skip_intro.c title_exit_assets.cpp title_menu_exit.c
     trophy_content.cpp ${PROJECT_SOURCE_DIR}/src/lzcnt_compat.c ${PROJECT_SOURCE_DIR}/src/cheats.c
     ${PROJECT_SOURCE_DIR}/src/trophies/trophy_data.cpp ${PROJECT_SOURCE_DIR}/src/trophies/trophy_key.cpp
     ${PROJECT_SOURCE_DIR}/src/trophies/trophy_pack.cpp ${PROJECT_SOURCE_DIR}/src/trophies/trophy_runtime.cpp
