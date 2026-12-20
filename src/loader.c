@@ -1332,8 +1332,12 @@ int main(int argc, char **argv) {
     /* The translated game never reads the image: the resolution is done by hooks at its sites, not by the patch above. */
     if (render_resolution!=&osl_resolutions[0] || aspect_ratio!=&osl_aspect_ratios[0]) {
         char error[320];
-        if (!recomp_apply_resolution(game_build.resolution_sites,game_build.resolution_site_count,&render_target,error,sizeof(error)))
+        if (!recomp_apply_resolution(game_build.resolution_sites,game_build.resolution_site_count,&render_target,error,sizeof(error))) {
+            /* Not a fallback to the native size: the render target is already chosen, and a game that quietly differs
+               from the setting would be harder to notice than this. The launcher prepares the game again on Play. */
+            fprintf(stderr,"The translated game does not match this version of the game. Open the launcher and press Play to prepare it again.\n");
             fail_running(error);
+        }
     }
 #endif
     if (native_libc) {
