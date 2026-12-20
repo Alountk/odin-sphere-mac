@@ -23,7 +23,7 @@ Works: language (launcher has only English and Portuguese (Brazil)), VSync and f
 ## Plan
 - v0.3.6 launcher text and labels (low risk, no game behaviour): F6, F7, F8, F9, F10, F4 (check `show_fps` first), F3 (check on screen).
 - v0.4.0 launcher lifecycle and display: F1 (run the game in a child process and reopen the launcher), F5.
-- v0.5.0 patches on translated code: first prove the cause of F2 and F11, then make resolution, cheats and the other patches work on the translated game. Largest item.
+- v0.5.0 patches on translated code: make resolution, cheats and the other patches work on the translated game. Largest item. The cause of F2 and F11 is now proved (see L3); the way to fix it is open (see L4).
 - Later: F12, controller handling like OpenCrown.
 
 ## Tasks
@@ -34,3 +34,5 @@ Works: language (launcher has only English and Portuguese (Brazil)), VSync and f
 ## Log
 - L1 2026-12-20 user: "hagamos el check de los ajustes step by step". Findings F1-F12 came from that session.
 - L2 2026-12-20 user: "creo que lo mejor es primero probarlo todo y luego implementar soluciones por steps y versiones."
+- L3 2026-12-20 Cause of F2 and F11 proved: the translated library has no patch or hook slots (`nm` on libosl_game.dylib: 0 symbols dcp_patch_* or dcp_site_*, only dcp_register_*). `launcher/game_build.cpp` runs the translator without `--patches` or `--hooks`, and `src/loader.c` keeps writing x86 bytes into the loaded image, which the translated arm64 code never reads. The translator and runtime already support both: `dcp_recompile --patches FILE` (same-length byte patches and `site` hooks) and `rt::set_patch(module, offset, on)`; opencrown-mac passes `--hooks` and `--patches` and calls `set_patch` (play-mac.sh, src/hle/*.cpp).
+- L4 2026-12-20 Options for v0.5.0, not decided. A: apply the patches to the eboot before translating and keep one library per setting (simple, but minutes of compiling for each resolution or cheat change). B: translate once with site hooks and have the host fill in the values at run time (no rebuild per setting; each site needs its own handling of the instruction). C: extend the translator so listed immediates are read from a host variable (one library; fits the resolution sites, which only change an immediate). Cheats and skip intro would use `set_patch` and site hooks as opencrown-mac does. First step whichever is chosen: one resolution site end to end, checked with the Resolution counter.
