@@ -28,7 +28,7 @@ Works: language (launcher has only English and Portuguese (Brazil)), VSync and f
 
 ## Tasks
 - T1 v0.3.6 text and label fixes: F6 F7 F8 F9 F10 done and checked on screen by the user (F6: the file chooser opens, importing a real key file not tried; F9 F10: replaced by an "Open a new issue" button that prefills GitHub). F3 and F4 not done
-- T2 v0.4.0: F1 launcher returns after the game: done and checked by the user (a watcher shell relaunches the app, src/osl_relaunch.c); F5 pixel density: pending
+- T2 v0.4.0: F1 launcher returns after the game: done and checked by the user (a watcher shell relaunches the app, src/osl_relaunch.c); F5 pixel density: done and checked (swapchain 5120x2880 on the 5K display); extra: Resolution counter setting next to Frame counter (shows the presented resolution; with render_resolution = 4K it shows 1920x1080, which confirms F2)
 - T3 v0.5.0 prove and fix patches on translated code: pending
 
 ## Log

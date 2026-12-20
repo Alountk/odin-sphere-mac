@@ -157,6 +157,39 @@ bool FpsCounterShown() {
     return OslNotice::FrameCounterVisible(OslSettings::Get().show_fps, frame_ms_avg);
 }
 
+bool ResolutionCounterShown() {
+    const auto& s = OslSettings::Get();
+    return s.show_resolution && s.image_width > 0 && s.image_height > 0;
+}
+
+// The resolution counter's text: the size of the picture the game presents, as the window title shows it.
+std::string ResolutionText() {
+    char text[32];
+    std::snprintf(text, sizeof(text), "%dx%d", OslSettings::Get().image_width.load(), OslSettings::Get().image_height.load());
+    return text;
+}
+
+// The resolution counter sits in the frame counter's corner, next to it on the screen's inner side.
+FpsBox ResolutionCounterBox(const char* text) {
+    FpsBox box = FpsCounterBox(text);
+    if (FpsCounterShown()) {
+        const FpsBox fps = FpsCounterBox(OverlayText().c_str());
+        const float step = (fps.p1.y - fps.p0.y) + box.size * 0.4f;
+        const float dy = OslSettings::Get().overlay_corner >= 2 ? -step : step;
+        box.p0.y += dy;
+        box.p1.y += dy;
+    }
+    return box;
+}
+
+// The lower edge of what the counters draw in the top-right corner, in viewport coordinates.
+float TopRightCountersBottom() {
+    float bottom = 0.0f;
+    if (FpsCounterShown()) bottom = FpsCounterBox(OverlayText().c_str()).p1.y;
+    if (ResolutionCounterShown()) bottom = std::max(bottom, ResolutionCounterBox(ResolutionText().c_str()).p1.y);
+    return bottom;
+}
+
 // Upper-right box for a startup notice, `top` below the viewport's work area; same look as the
 // frame counter's panel but independent of its corner (notices always stay upper-right).
 FpsBox NoticeBox(const char* text, float top) {
@@ -175,9 +208,8 @@ FpsBox NoticeBox(const char* text, float top) {
 float StartupNoticeTop() {
     const auto& s = OslSettings::Get();
     const float size = ImGui::GetFontSize() * s.overlay_scale / 100.0f;
-    if (s.overlay_corner == 1 && FpsCounterShown()) {
-        const FpsBox fps_box = FpsCounterBox(OverlayText().c_str());
-        return (fps_box.p1.y - ImGui::GetMainViewport()->WorkPos.y) + size * 0.5f;
+    if (s.overlay_corner == 1 && (FpsCounterShown() || ResolutionCounterShown())) {
+        return (TopRightCountersBottom() - ImGui::GetMainViewport()->WorkPos.y) + size * 0.5f;
     }
     return size;
 }
@@ -331,6 +363,22 @@ void FpsCounter() {
     constexpr ImU32 border_color = IM_COL32(osl::kAccentRed, osl::kAccentGreen, osl::kAccentBlue, 255);
     constexpr ImU32 text_color = IM_COL32(255, 255, 255, 255);
     const FpsBox box = FpsCounterBox(label.c_str());
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(box.p0, box.p1, panel_color, box.size * 0.5f);
+    draw->AddRect(box.p0, box.p1, border_color, box.size * 0.5f, 0, 1.0f);
+    draw->AddText(ImGui::GetFont(), box.size, ImVec2(box.p0.x + box.pad.x, box.p0.y + box.pad.y), text_color,
+                  label.c_str());
+}
+
+void ResolutionCounter() {
+    if (!ResolutionCounterShown()) {
+        return;
+    }
+    const std::string label = ResolutionText();
+    constexpr ImU32 panel_color = IM_COL32(7, 10, 22, 190);
+    constexpr ImU32 border_color = IM_COL32(osl::kAccentRed, osl::kAccentGreen, osl::kAccentBlue, 255);
+    constexpr ImU32 text_color = IM_COL32(255, 255, 255, 255);
+    const FpsBox box = ResolutionCounterBox(label.c_str());
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     draw->AddRectFilled(box.p0, box.p1, panel_color, box.size * 0.5f);
     draw->AddRect(box.p0, box.p1, border_color, box.size * 0.5f, 0, 1.0f);
@@ -732,8 +780,8 @@ void CheatMenu() {
     const float em = ImGui::GetFontSize() * scale;
     const float margin = em * 0.8f;
     float top = margin;
-    if (FpsCounterShown() && OslSettings::Get().overlay_corner == 1) {
-        top = FpsCounterBox(OverlayText().c_str()).p1.y + margin * 0.5f;
+    if ((FpsCounterShown() || ResolutionCounterShown()) && OslSettings::Get().overlay_corner == 1) {
+        top = TopRightCountersBottom() + margin * 0.5f;
     }
     const ImGuiStyle& style = ImGui::GetStyle();
     const float spacing = style.ItemSpacing.y * scale;
@@ -1038,6 +1086,7 @@ void BuildFrame(u32 width, u32 height, void (*new_frame)()) {
     if (OslSettings::Get().show_fps) {
         FpsCounter();
     }
+    ResolutionCounter();
     StartupNotices();
     if (background_total && !loading) {
         BackgroundLoading();

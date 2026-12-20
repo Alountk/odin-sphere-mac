@@ -836,6 +836,42 @@ void TestWindowTitle() {
     CHECK(window.find("if (title != title_shown)") != std::string::npos);
 }
 
+// The Resolution counter setting: off by default, saved by the launcher, read by the game, drawn under the frame counter.
+void TestResolutionCounter() {
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "osl-resolution-counter.ini";
+    {
+        std::ofstream(file) << "show_resolution = 1\n";
+    }
+    OslSettings::Load(file.string());
+    CHECK(OslSettings::Get().show_resolution.load());
+    {
+        std::ofstream(file) << "show_resolution = 0\n";
+    }
+    OslSettings::Load(file.string());
+    CHECK(!OslSettings::Get().show_resolution.load());
+    {
+        std::ofstream(file) << "# nothing\n";
+    }
+    OslSettings::Load(file.string());
+    CHECK(!OslSettings::Get().show_resolution.load());
+    std::error_code ec;
+    std::filesystem::remove(file, ec);
+
+    LauncherSettings settings(file);
+    CHECK(!settings.GetBool(kShowResolutionCounterKey, false) && std::string(kShowResolutionCounterKey) == "show_resolution");
+    settings.SetBool(kShowResolutionCounterKey, true);
+    CHECK(settings.Save());
+    CHECK(LauncherSettings(file).GetBool(kShowResolutionCounterKey, false));
+    std::filesystem::remove(file, ec);
+
+    const std::filesystem::path root(OSL_SOURCE_DIR);
+    const std::string overlay = ReadFile(root / "gpu" / "shim" / "osl_overlay.cpp");
+    CHECK(overlay.find("ResolutionCounter();") != std::string::npos);
+    CHECK(overlay.find("s.show_resolution && s.image_width > 0 && s.image_height > 0") != std::string::npos);
+    const std::string launcher = ReadFile(root / "launcher" / "launcher.cpp");
+    CHECK(launcher.find("ui.Toggle(\"Resolution counter\", kResolutionCounterHelp, kShowResolutionCounterKey, false") != std::string::npos);
+}
+
 // The Frame counter setting, its F2 hotkey and the startup Gameplay hints: default state, save/load, and that the
 // pieces are wired to each other the way osl_notice.h's pure logic (covered by osl-notice-tests) expects.
 void TestFrameCounterAndNotices() {
@@ -6444,6 +6480,7 @@ int main(int argc, char** argv) {
     TestPadSettings();
     TestPadCapture();
     TestPadWiring();
+    TestResolutionCounter();
 #ifdef __APPLE__
     TestRelaunchAfterGame();
 #endif

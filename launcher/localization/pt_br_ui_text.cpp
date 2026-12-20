@@ -208,6 +208,8 @@ Shows the rate the window is presented at in its title: Odin Sphere Leifthrasir 
 Render resolution in title	Resolução de renderização no título
 Shows the game's render resolution in the window title: Odin Sphere Leifthrasir | 1920x1080	Mostra a resolução de renderização do jogo no título da janela: Odin Sphere Leifthrasir | 1920x1080
 Frame counter	Contador de quadros
+Resolution counter	Contador de resolução
+Shows the resolution the game draws at, under the frame counter.	Mostra a resolução em que o jogo desenha, abaixo do contador de quadros.
 Shows the game's frame rate in the corner. F2 toggles it while playing.	Mostra a taxa de quadros do jogo no canto. F2 o liga e desliga durante o jogo.
 Sets the state used when the game starts. Press %s while playing to change cheats for the current session. No game file is modified; a cheat whose code is not found in this game build shows as Unavailable.	Define o estado usado quando o jogo inicia. Pressione %s durante o jogo para alterar as trapaças da sessão atual. Nenhum arquivo do jogo é modificado; uma trapaça cujo código não é encontrado nesta versão do jogo aparece como Indisponível.
 Cheats are available once a supported game build is installed.	As trapaças ficam disponíveis depois que uma versão compatível do jogo é instalada.
