@@ -40,7 +40,6 @@ constexpr std::string_view kLauncherClosedMark = "Launcher: closed";
 constexpr std::string_view kGuestCodeMark = "Runtime: guest thread '";
 
 constexpr char kDescriptionKey[] = "description";
-constexpr char kLogTextKey[] = "log_text";
 
 struct FieldName {
     std::string_view key;
@@ -441,6 +440,50 @@ fs::path SaveIncidentReport(const IncidentPackage& package, const fs::path& fold
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     out << IncidentPreviewText(package);
     return out.flush() ? file : fs::path();
+}
+
+namespace {
+std::string PercentEncoded(std::string_view text) {
+    static const char digits[] = "0123456789ABCDEF";
+    std::string out;
+    for (const char c : text) {
+        const unsigned char byte = static_cast<unsigned char>(c);
+        if ((byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') || (byte >= '0' && byte <= '9') || byte == '-' ||
+            byte == '.' || byte == '_' || byte == '~') {
+            out.push_back(c);
+        } else {
+            out.push_back('%');
+            out.push_back(digits[byte >> 4]);
+            out.push_back(digits[byte & 15]);
+        }
+    }
+    return out;
+}
+} // namespace
+
+std::string NewIssueUrl(std::string_view issues_url, std::string_view description, const ReportFacts& facts,
+                        std::string_view saved_file, std::string_view log_tail) {
+    constexpr size_t kMostTitleCharacters = 80;
+    constexpr size_t kMostAddressBytes = 7000; // GitHub refuses addresses past about 8 KB
+    const size_t line_end = description.find_first_of("\r\n");
+    std::string_view first_line = description.substr(0, line_end);
+    first_line = first_line.substr(0, BytesOfCharacters(first_line, kMostTitleCharacters));
+    std::string head(description);
+    head += "\n\n### System\n";
+    head += "- App: " + facts.launcher_version + "\n";
+    head += "- Game: " + facts.cusa + " " + facts.game_version + (facts.region.empty() ? "" : " " + facts.region) + "\n";
+    head += "- System: " + facts.operating_system + "\n";
+    head += "\n### Log\nPlease drag the saved report `" + std::string(saved_file) +
+            "` into this issue (the launcher showed it in Finder). The end of the log is below in case it is missing.\n";
+    const std::string title = std::string(issues_url) + "/new?title=" + PercentEncoded(first_line) + "&body=";
+    std::string tail(log_tail);
+    for (;;) {
+        std::string body = head;
+        if (!tail.empty()) body += "\n```\n" + tail + (tail.back() == '\n' ? "" : "\n") + "```\n";
+        std::string url = title + PercentEncoded(body);
+        if (url.size() <= kMostAddressBytes || tail.empty()) return url;
+        tail = LastBytes(tail, tail.size() / 2);
+    }
 }
 
 } // namespace osl

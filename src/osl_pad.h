@@ -48,6 +48,8 @@ int osl_pad_source_bindable(int source);
 const char *osl_pad_source_name(int source, char *buffer, size_t size);
 /* The launcher's text for a source, e.g. "A", "LB / L1", "View / Back". */
 const char *osl_pad_source_label(int source);
+/* The same, named as a PlayStation pad does when `playstation` is set ("Cross", "L1", "Touchpad / Share"). */
+const char *osl_pad_source_label_for(int source, int playstation);
 
 /* Applies one saved line; false when the key is not a controller binding or the value names no bindable source. */
 int osl_pad_apply(OslPadMap *map, const char *ini_key, const char *value);

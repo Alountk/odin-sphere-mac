@@ -328,7 +328,8 @@ void TestDataTables() {
     const std::set<std::string> button_names = {"A", "B", "X", "Y", "View / Back", "Menu / Start", "LB / L1", "RB / R1",
                                                 "LT / L2", "RT / R2", "L1 (LB)", "R1 (RB)", "L2 (LT)", "R2 (RT)",
                                                 "Options (Start)", "Options (Menu)", "Touchpad (View)", "L1", "R1",
-                                                "L2", "R2", "L3", "R3"};
+                                                "L2", "R2", "L3", "R3", "Cross", "Circle", "Square", "Triangle", "Touchpad / Share",
+                                                "Options"};
     for (int action = 0; action < OSL_KEY_COUNT; ++action) {
         if (!button_names.count(osl_key_actions[action].label)) {
             ExpectCovered(osl_key_actions[action].label, "key", missing);

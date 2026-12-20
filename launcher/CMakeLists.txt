@@ -131,7 +131,7 @@ add_custom_command(OUTPUT ${OSL_TITLE_PATCH_SOURCE}
 set(OSL_UPDATER_SOURCES updater/app_bundle.cpp updater/github_release.cpp updater/json.cpp updater/sha256.cpp updater/update_controller.cpp
     updater/update_job.cpp updater/update_paths.cpp updater/update_platform.cpp updater/update_zip.cpp updater/version.cpp)
 
-add_library(osl_launcher STATIC host.cpp incident_page.cpp launcher.cpp my_reports_page.cpp package_browser.cpp problem_dialog.cpp shift_key.cpp
+add_library(osl_launcher STATIC host.cpp incident_page.cpp launcher.cpp reveal_file.cpp my_reports_page.cpp package_browser.cpp problem_dialog.cpp shift_key.cpp
     trophy_page.cpp
     update_config.cpp ${OSL_UPDATER_SOURCES} updater/update_ui.cpp ${OSL_PROMPTS_PATCH_SOURCE}
     ${OSL_TITLE_PATCH_SOURCE})

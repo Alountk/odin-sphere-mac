@@ -1325,7 +1325,7 @@ private:
     }
 
     void PageControls(trg::Ui& ui) {
-        ui.Info("Controller", "Automatic: Xbox controllers work without setup.");
+        ui.Info("Controller", "Automatic: controllers work without setup.");
         ui.Row("Controller prompts", kControllerPromptsHelp);
         ControllerPromptsCombo(ui);
         if (ui.ConfirmRow("Controller defaults", "Puts every controller binding back to the standard layout.",
@@ -1383,7 +1383,8 @@ private:
                 pad_capture_.Cancel();
                 pad_hold_ = true;
             }
-        } else if (ImGui::Button(Tr(osl_pad_source_label(SavedPadSource(settings_, action))), ImVec2(-FLT_MIN, 0))) {
+        } else if (ImGui::Button(Tr(osl_pad_source_label_for(SavedPadSource(settings_, action), SavedPromptStyle() == PromptStyle::kPlayStation)),
+                         ImVec2(-FLT_MIN, 0))) {
             if (pad_capture_.Begin(action, ControllerReader::Connected())) {
                 pad_capture_drawn_ = true;
             } else {

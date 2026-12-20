@@ -195,7 +195,7 @@ void TrophyPage::ShowNotice(std::string text) {
 }
 
 void TrophyPage::ImportKey() {
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__)
     if (std::system("command -v zenity >/dev/null 2>&1 || command -v kdialog >/dev/null 2>&1") != 0) {
         ShowNotice("No file chooser (zenity or kdialog) is installed, so a key file cannot be imported here. Use Enter Trophy Key instead.");
         return;

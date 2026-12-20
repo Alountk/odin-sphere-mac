@@ -44,6 +44,15 @@ void osl_pad_defaults(OslPadMap *map) {
     for (int i=0;i<OSL_PAD_COUNT;++i) map->source[i]=osl_pad_actions[i].default_source;
 }
 
+/* The same buttons as a PlayStation pad names them. Sources not listed keep their generic label. */
+static const struct { int source; const char *label; } playstation_labels[] = {
+    {SDL_GAMEPAD_BUTTON_SOUTH, "Cross"}, {SDL_GAMEPAD_BUTTON_EAST, "Circle"}, {SDL_GAMEPAD_BUTTON_WEST, "Square"},
+    {SDL_GAMEPAD_BUTTON_NORTH, "Triangle"}, {SDL_GAMEPAD_BUTTON_BACK, "Touchpad / Share"},
+    {SDL_GAMEPAD_BUTTON_START, "Options"}, {SDL_GAMEPAD_BUTTON_LEFT_STICK, "L3"}, {SDL_GAMEPAD_BUTTON_RIGHT_STICK, "R3"},
+    {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, "L1"}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, "R1"},
+    {OSL_PAD_SOURCE_LEFT_TRIGGER, "L2"}, {OSL_PAD_SOURCE_RIGHT_TRIGGER, "R2"},
+};
+
 int osl_pad_source_bindable(int source) {
     if (source==OSL_PAD_SOURCE_LEFT_TRIGGER || source==OSL_PAD_SOURCE_RIGHT_TRIGGER) return 1;
     return source>SDL_GAMEPAD_BUTTON_INVALID && source<SDL_GAMEPAD_BUTTON_COUNT && source!=SDL_GAMEPAD_BUTTON_GUIDE;
@@ -74,6 +83,13 @@ const char *osl_pad_source_name(int source, char *buffer, size_t size) {
 const char *osl_pad_source_label(int source) {
     for (size_t i=0;i<sizeof(labels)/sizeof(*labels);++i) if (labels[i].source==source) return labels[i].label;
     return "";
+}
+
+const char *osl_pad_source_label_for(int source, int playstation) {
+    if (playstation)
+        for (size_t i=0;i<sizeof(playstation_labels)/sizeof(*playstation_labels);++i)
+            if (playstation_labels[i].source==source) return playstation_labels[i].label;
+    return osl_pad_source_label(source);
 }
 
 int osl_pad_apply(OslPadMap *map, const char *ini_key, const char *value) {

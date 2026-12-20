@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "game_profile.h"
+#include "reveal_file.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "localization/ui_text.h"
@@ -152,7 +153,9 @@ void IncidentPage::Draw(trg::Ui& ui, const ReportFacts& facts) {
     KeepClearOfScrollbar(std::floor(trg::layout::kContentPadding * ui.scale()));
     AccentText(ui, kPrivacyHeadline);
     ui.Paragraph(kPrivacyNote);
+#ifndef __APPLE__
     if (!service_.endpoint.configured()) WarningText(ui, service_.endpoint.problem.c_str());
+#endif
     if (my_reports_.HasUpdates()) {
         const bool reply = my_reports_.HasNewReply();
         if (ui.ButtonRow(reply ? "A report has a new reply" : "A report has an update",
@@ -164,9 +167,16 @@ void IncidentPage::Draw(trg::Ui& ui, const ReportFacts& facts) {
     DrawDescription(ui, sending);
     ui.Heading("2. Choose one game log");
     DrawLogs(ui, sending);
+#ifdef __APPLE__
+    // macOS has no report service: the report is saved and attached to an issue on GitHub.
+    ui.Heading("3. Preview the report");
+    DrawPreview(ui, facts, sending);
+    ui.Heading("4. Save and report on GitHub");
+#else
     ui.Heading("3. Preview what will be sent");
     DrawPreview(ui, facts, sending);
     ui.Heading("4. Send");
+#endif
     DrawSend(ui, facts, sending);
     ui.EndRows();
     my_reports_.Draw(ui, service_);
@@ -257,6 +267,26 @@ void IncidentPage::Save(const ReportFacts& facts) {
     }
 }
 
+// macOS has no report service: save the filtered report, show it in Finder to be attached, and open GitHub with the
+// description and the system facts already written.
+void IncidentPage::OpenIssue(const ReportFacts& facts) {
+    if (!AcceptDraft()) return;
+    std::shared_ptr<const IncidentPackage> package = previewed_ ? previewed_ : BuildPackage(facts);
+    if (!package) return;
+    const std::string description = description_;
+    saved_report_ = SaveIncidentReport(*package, places_.logs_dir / "reports");
+    save_failed_ = saved_report_.empty();
+    bring_saved_into_view_ = true;
+    if (save_failed_) return;
+    constexpr size_t kLogTailBytes = 2000;
+    trg::OpenUrl(NewIssueUrl(kIssuesUrl, description, facts, Utf8(saved_report_.filename()),
+                             LastBytes(package->Value(kLogTextKey), kLogTailBytes)));
+    // Both windows open at once and the browser takes the focus: show the file a moment later so it ends up in front.
+    RevealFileLater(saved_report_, 1200);
+    description_[0] = '\0';
+    ForgetPreview();
+}
+
 void IncidentPage::DrawDescription(trg::Ui& ui, bool sending) {
     ui.EndRows();
     const bool too_short = problem_ == DraftProblem::kDescriptionTooShort;
@@ -328,6 +358,16 @@ void IncidentPage::DrawPreview(trg::Ui& ui, const ReportFacts& facts, bool sendi
 }
 
 void IncidentPage::DrawSend(trg::Ui& ui, const ReportFacts& facts, bool sending) {
+#ifdef __APPLE__
+    ui.Paragraph("GitHub opens with your description written, then Finder shows the saved report: drag that file into the issue. The end of the log is already in it.");
+    ImGui::BeginDisabled(sending);
+    const bool issue = ui.ButtonRow("New issue", "Saves the filtered report, shows it in Finder and opens GitHub.", "Open a new issue", true);
+    ImGui::EndDisabled();
+    if (issue) OpenIssue(facts);
+    ui.EndRows();
+    DrawOtherOptions(ui, facts, sending);
+    return;
+#endif
     ImGui::BeginDisabled(sending || !service_.endpoint.configured());
     const bool send = ui.ButtonRow("Send report", "Sends the selected log after the privacy filter is applied.",
                                    sending ? "Sending..." : "Send report", true);
