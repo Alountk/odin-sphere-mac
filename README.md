@@ -183,7 +183,7 @@ The differences with the PC port are small and contained: the recompiled code, t
 | Gamepad and audio devices on macOS | ⚠️ not verified |
 | Europe edition `CUSA05262` 1.00 and 1.01 | ✅ played, saved and loaded (the app that builds the game on your Mac) |
 | Other regions, USA 1.01 and Japan 1.02 | ⛔ not supported on macOS |
-| Updating the app from the launcher | ✅ downloads the new disk image and replaces the app (tested on a copy of the app, against a real release) |
+| Updating the app from the launcher | ✅ downloads the new disk image and replaces the app (tested on the installed app, updating from 0.3.5 to 0.3.6) |
 
 Known gaps: some rarely used instructions in the game's code are still unsupported by the recompiler, and the fiber switch and host callbacks into guest code have not been exercised. Detailed notes live in [`odd/HANDOFF.md`](odd/HANDOFF.md) and the working log in [`odd/tasks/odin-sphere-mac.md`](odd/tasks/odin-sphere-mac.md).
 
