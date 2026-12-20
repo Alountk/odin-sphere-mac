@@ -277,8 +277,11 @@ void IncidentPage::OpenIssue(const ReportFacts& facts) {
     save_failed_ = saved_report_.empty();
     bring_saved_into_view_ = true;
     if (save_failed_) return;
-    trg::OpenInFileManager(Utf8(saved_report_));
-    trg::OpenUrl(NewIssueUrl(kIssuesUrl, description, facts, Utf8(saved_report_.filename())));
+    constexpr size_t kLogTailBytes = 2000;
+    trg::OpenUrl(NewIssueUrl(kIssuesUrl, description, facts, Utf8(saved_report_.filename()),
+                             LastBytes(package->Value(kLogTextKey), kLogTailBytes)));
+    // Both windows open at once and the browser takes the focus: show the file a moment later so it ends up in front.
+    trg::OpenInFileManager(Utf8(saved_report_), 1200);
     description_[0] = '\0';
     ForgetPreview();
 }
@@ -355,7 +358,7 @@ void IncidentPage::DrawPreview(trg::Ui& ui, const ReportFacts& facts, bool sendi
 
 void IncidentPage::DrawSend(trg::Ui& ui, const ReportFacts& facts, bool sending) {
 #ifdef __APPLE__
-    ui.Paragraph("The report is saved and shown in Finder. GitHub opens with your description already written: drag the saved file into the issue.");
+    ui.Paragraph("GitHub opens with your description written, then Finder shows the saved report: drag that file into the issue. The end of the log is already in it.");
     ImGui::BeginDisabled(sending);
     const bool issue = ui.ButtonRow("New issue", "Saves the filtered report, shows it in Finder and opens GitHub.", "Open a new issue", true);
     ImGui::EndDisabled();

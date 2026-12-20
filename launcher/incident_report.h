@@ -22,6 +22,8 @@ class Value;
 inline constexpr size_t kMostGameLogs = 5;
 inline constexpr size_t kFewestDescriptionCharacters = 10;
 inline constexpr size_t kMostDescriptionCharacters = 500;
+// The package field that holds the log after privacy filtering.
+inline constexpr char kLogTextKey[] = "log_text";
 inline constexpr size_t kMostLogBytes = 64 * 1024;
 
 // How far a session got: kGameStarted left the launcher for the game, kGameplay reached the game's own code.
@@ -126,9 +128,10 @@ bool IsReceipt(std::string_view text);
 std::filesystem::path SaveIncidentReport(const IncidentPackage& package, const std::filesystem::path& folder);
 
 // The address of a GitHub "new issue" page with its title and body filled in: the first line of `description` as the title,
-// then the description and the system facts. The log is not in it (an address cannot carry one): the body names
-// `saved_file` to be attached by hand. `issues_url` is the tracker's address, without "/new".
+// then the description and the system facts. An address cannot carry a whole log, so the body holds the end of it
+// (`log_tail`, shortened more if the address would get too long) and names `saved_file` to be attached by hand.
+// `issues_url` is the tracker's address, without "/new".
 std::string NewIssueUrl(std::string_view issues_url, std::string_view description, const ReportFacts& facts,
-                        std::string_view saved_file);
+                        std::string_view saved_file, std::string_view log_tail);
 
 } // namespace osl

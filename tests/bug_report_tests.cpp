@@ -668,17 +668,20 @@ void TestNewIssueUrl() {
     facts.region = "Europe";
     facts.operating_system = "macOS 26.3";
     const std::string url = NewIssueUrl("https://github.com/Alountk/odin-sphere-mac/issues", "Crash on boss & more\nSecond line", facts,
-                                        "osl_report_1.txt");
+                                        "osl_report_1.txt", "line one\nline two\n");
     CHECK(url.starts_with("https://github.com/Alountk/odin-sphere-mac/issues/new?title=Crash%20on%20boss%20%26%20more&body="));
     CHECK(url.find("Second%20line") != std::string::npos);
     CHECK(url.find("CUSA05262%201.01%20Europe") != std::string::npos);
     CHECK(url.find("macOS%2026.3") != std::string::npos);
     CHECK(url.find("osl_report_1.txt") != std::string::npos);
     CHECK(url.find(' ') == std::string::npos && url.find('\n') == std::string::npos && url.find('&', url.find("&body=") + 1) == std::string::npos);
-    const std::string long_title = NewIssueUrl("https://x/issues", std::string(300, 'a') + "\nrest", facts, "f.txt");
+    const std::string long_title = NewIssueUrl("https://x/issues", std::string(300, 'a') + "\nrest", facts, "f.txt", "");
     const size_t title_at = long_title.find("title=") + 6;
     CHECK(long_title.find("&body=") - title_at == 80);
-    const std::string accents = NewIssueUrl("https://x/issues", std::string(79, 'a') + "\xC3\xA9\xC3\xA9", facts, "f.txt");
+    const std::string accents = NewIssueUrl("https://x/issues", std::string(79, 'a') + "\xC3\xA9\xC3\xA9", facts, "f.txt", "");
+    CHECK(url.find("line%20two") != std::string::npos);
+    const std::string huge = NewIssueUrl("https://x/issues", "desc", facts, "f.txt", std::string(20000, 'z') + "\nENDMARK\n");
+    CHECK(huge.size() <= 7000 && huge.find("ENDMARK") != std::string::npos);
     const std::string accent_title = accents.substr(0, accents.find("&body="));
     CHECK(accent_title.find("%C3%A9%C3%A9") == std::string::npos && accent_title.find("%C3%A9") != std::string::npos);
 }
