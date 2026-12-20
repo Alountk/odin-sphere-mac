@@ -154,6 +154,31 @@ static void test_emit_and_run() {
     CHECK(refused);
     o.patches.clear();
 
+    // `bytes` patches: some bytes inside one instruction. 0x101 is the immediate of mov eax,5 at 0x100; the patch is
+    // registered at the instruction, like a whole-instruction patch.
+    o.out_dir = dir + "/b";
+    o.patches = {{0x101, {{0x05}, {0x07}, true, 0x100}}};
+    mkdir(o.out_dir.c_str(), 0700);
+    emit_module(m, o);
+    CHECK(read_file(o.out_dir + "/m_000.cpp").find("if (dcp_patch_m_100) {") != std::string::npos);
+    CHECK(read_file(o.out_dir + "/m_table.cpp").find("register_patch_slot(\"m\", 0x100u, &dcp_patch_m_100);") != std::string::npos);
+    for (const std::map<uint64_t, BytePatch>& bad : {
+             std::map<uint64_t, BytePatch>{{0x101, {{0x06}, {0x07}, true, 0x100}}},                        // other bytes
+             std::map<uint64_t, BytePatch>{{0x103, {{0x00, 0x00, 0x00}, {0x90, 0x90, 0x90}, true, 0x100}}}, // runs past the instruction
+             std::map<uint64_t, BytePatch>{{0x101, {{0x05}, {0x07}, true, 0x100}}, {0x100, {{0xb8, 0x05, 0x00, 0x00, 0x00}, {0xb8, 0x07, 0x00, 0x00, 0x00}}}}}) {  // the instruction twice
+        refused = false;
+        o.patches = bad;
+        try { emit_module(m, o); } catch (const std::runtime_error&) { refused = true; }
+        CHECK(refused);
+    }
+    // Two bytes lines in one instruction both apply (the instruction is registered once); the same byte twice is refused.
+    o.patches = {{0x101, {{0x05}, {0x07}, true, 0x100}}, {0x102, {{0x00}, {0x01}, true, 0x100}}};
+    o.out_dir = dir + "/b2";
+    mkdir(o.out_dir.c_str(), 0700);
+    emit_module(m, o);
+    CHECK(read_file(o.out_dir + "/m_table.cpp").find("dcp_patch_m_100") != std::string::npos);
+    o.patches.clear();
+
     // Site hooks: a host hook slot before the instruction at 0x100; refused like a patch when it does not belong to this module.
     o.out_dir = dir + "/s";
     o.sites = {{0x100, {{0xb8, 0x05, 0x00, 0x00, 0x00}, kSiteNoTarget}}};
@@ -275,6 +300,22 @@ static void test_parse_patches() {
     }
 }
 
+static void test_parse_bytes_patches() {
+    // `bytes <instruction start> <offset> <expected> <replacement>`: bytes inside one instruction, keyed by their own offset.
+    const std::string file = "3aeda9 7507 6690\nbytes 3b0000 3b0003 5d 5f  # vminss -> vmaxss\n";
+    const auto p = parse_patches(file);
+    CHECK(p.size() == 2 && !p.at(0x3aeda9).inside);
+    CHECK(p.at(0x3b0003).inside && p.at(0x3b0003).from == 0x3b0000 && p.at(0x3b0003).expect == std::vector<uint8_t>({0x5d}) &&
+          p.at(0x3b0003).repl == std::vector<uint8_t>({0x5f}));
+    CHECK(parse_sites(file).empty());  // not site lines
+    for (const char* bad : {"bytes 10 12 be\n", "bytes 10 12 be be 90\n", "bytes 20 12 be bf\n", "bytes 10 12 be bfbf\n", "bytes zz 12 be bf\n",
+                            "bytes 10 12 be bf\nbytes 10 12 be bf\n"}) {
+        bool threw = false;
+        try { parse_patches(bad); } catch (const std::runtime_error&) { threw = true; }
+        CHECK(threw);
+    }
+}
+
 static void test_parse_sites() {
     // `site <hex offset> <hex expected bytes> <target>`: a host hook that runs before the instruction there; target is `-` (none),
     // `ret` (leave the function) or the hex offset of an instruction the hook can jump to. Byte patches and sites share one file.
@@ -316,6 +357,7 @@ int main() {
     test_emit_and_run();
     test_parse_hooks();
     test_parse_patches();
+    test_parse_bytes_patches();
     test_parse_sites();
     test_repo_guard();
     test_complete_functions();

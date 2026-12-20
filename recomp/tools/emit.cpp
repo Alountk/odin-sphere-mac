@@ -78,6 +78,20 @@ std::map<uint64_t, BytePatch> parse_patches(const std::string& text) {
         std::string off, expect, repl, extra;
         if (!(in >> off)) continue;
         if (off == "site") continue;  // parse_sites
+        if (off == "bytes") {
+            std::string from;
+            if (!(in >> from >> off >> expect >> repl) || (in >> extra)) throw std::runtime_error("patch list: expected four fields after bytes in: " + line);
+            char* end = nullptr;
+            const uint64_t at = std::strtoull(off.c_str(), &end, 16);
+            if (end == off.c_str() || *end) throw std::runtime_error("patch list: not a hexadecimal offset: " + line);
+            const uint64_t start = std::strtoull(from.c_str(), &end, 16);
+            if (end == from.c_str() || *end || start > at) throw std::runtime_error("patch list: bad instruction start in: " + line);
+            BytePatch p{parse_hex_bytes(expect, line), parse_hex_bytes(repl, line), true, start};
+            if (p.expect.size() != p.repl.size()) throw std::runtime_error("patch list: lengths differ in: " + line);
+            if (out.count(at)) throw std::runtime_error("patch list: offset listed twice: " + line);
+            out[at] = std::move(p);
+            continue;
+        }
         if (!(in >> expect >> repl) || (in >> extra)) throw std::runtime_error("patch list: expected three fields in: " + line);
         char* end = nullptr;
         const uint64_t v = std::strtoull(off.c_str(), &end, 16);
@@ -119,8 +133,51 @@ std::map<uint64_t, SiteHook> parse_sites(const std::string& text) {
 }
 
 // Decodes the replacement of every patch against the module, refusing a patch that does not belong to this build of the game.
-static PatchMap build_patch_map(const LoadedModule& m, const std::map<uint64_t, BytePatch>& patches) {
+// A `bytes` patch becomes the patch of the whole instruction that holds the bytes.
+static BytePatch whole_instruction(const LoadedModule& m, uint64_t at, const BytePatch& p, uint64_t& start) {
+    char text[40];
+    std::snprintf(text, sizeof text, "bytes at 0x%llx: ", (unsigned long long)at);
+    const std::string where = text;
+    uint64_t pos = p.from;
+    for (int i = 0; i < 64 && pos <= at && pos < m.image.size(); ++i) {
+        Insn in;
+        if (!decode(m.image.data() + pos, m.image.size() - pos, pos, in)) break;
+        if (at < pos + in.len) {
+            if (at + p.expect.size() > pos + in.len) throw std::runtime_error(where + "the bytes are not inside one instruction");
+            if (std::memcmp(m.image.data() + at, p.expect.data(), p.expect.size()) != 0)
+                throw std::runtime_error(where + "the module does not hold the expected bytes");
+            BytePatch whole;
+            whole.expect.assign(m.image.begin() + pos, m.image.begin() + pos + in.len);
+            whole.repl = whole.expect;
+            std::copy(p.repl.begin(), p.repl.end(), whole.repl.begin() + (at - pos));
+            start = pos;
+            return whole;
+        }
+        pos += in.len;
+    }
+    throw std::runtime_error(where + "no instruction found from the start given");
+}
+
+static PatchMap build_patch_map(const LoadedModule& m, const std::map<uint64_t, BytePatch>& listed) {
     PatchMap out;
+    std::map<uint64_t, BytePatch> patches;
+    for (const auto& [at, p] : listed) {
+        if (!p.inside) {
+            patches[at] = p;
+            continue;
+        }
+        uint64_t start = 0;
+        BytePatch whole = whole_instruction(m, at, p, start);
+        if (listed.count(start) && !listed.at(start).inside) throw std::runtime_error("patch list: a bytes line and a patch share an instruction");
+        auto [it, fresh] = patches.emplace(start, whole);
+        if (!fresh) {  // two bytes lines in one instruction: merge when they do not overlap
+            for (size_t i = 0; i < whole.repl.size(); ++i)
+                if (whole.repl[i] != whole.expect[i]) {
+                    if (it->second.repl[i] != it->second.expect[i]) throw std::runtime_error("patch list: two bytes lines change the same byte");
+                    it->second.repl[i] = whole.repl[i];
+                }
+        }
+    }
     for (const auto& [off, p] : patches) {
         char at[32];
         std::snprintf(at, sizeof at, "patch at 0x%llx: ", (unsigned long long)off);

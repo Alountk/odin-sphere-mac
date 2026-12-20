@@ -15,6 +15,11 @@ namespace dcp::recomp {
 // which must decode to instructions of the same total length.
 struct BytePatch {
     std::vector<uint8_t> expect, repl;
+    // A `bytes` line: expect/repl are some bytes inside ONE instruction, at the offset the patch is keyed by; the instruction
+    // is found by decoding from `from`, the offset of an instruction start before it. build_patch_map turns it into the
+    // usual whole-instruction patch.
+    bool inside = false;
+    uint64_t from = 0;
 };
 
 // A site hook (see lift.h SiteMap): `expect` are the bytes of the one instruction it sits before, `target` as in SiteMap.
@@ -38,6 +43,9 @@ std::set<uint64_t> parse_hooks(const std::string& text);
 
 // A patch list: one patch per line, `<hex offset> <hex expected bytes> <hex replacement bytes>` (both byte strings the same length),
 // `#` starts a comment. Throws std::runtime_error on anything else.
+// `bytes <hex instruction start> <hex offset> <hex expected bytes> <hex replacement bytes>` changes some bytes inside one
+// instruction (not its whole encoding): the instruction is found by decoding from the start given, which must be an instruction
+// boundary at or before the offset.
 std::map<uint64_t, BytePatch> parse_patches(const std::string& text);
 
 // The `site <hex offset> <hex expected bytes> <target>` lines of the same file (target: `-` none, `ret`, `skip` the instruction, or a hex offset; parse_patches
