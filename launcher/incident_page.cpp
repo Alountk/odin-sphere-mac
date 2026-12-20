@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "game_profile.h"
+#include "reveal_file.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "localization/ui_text.h"
@@ -281,7 +282,7 @@ void IncidentPage::OpenIssue(const ReportFacts& facts) {
     trg::OpenUrl(NewIssueUrl(kIssuesUrl, description, facts, Utf8(saved_report_.filename()),
                              LastBytes(package->Value(kLogTextKey), kLogTailBytes)));
     // Both windows open at once and the browser takes the focus: show the file a moment later so it ends up in front.
-    trg::OpenInFileManager(Utf8(saved_report_), 1200);
+    RevealFileLater(saved_report_, 1200);
     description_[0] = '\0';
     ForgetPreview();
 }
