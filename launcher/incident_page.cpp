@@ -266,6 +266,23 @@ void IncidentPage::Save(const ReportFacts& facts) {
     }
 }
 
+// macOS has no report service: save the filtered report, show it in Finder to be attached, and open GitHub with the
+// description and the system facts already written.
+void IncidentPage::OpenIssue(const ReportFacts& facts) {
+    if (!AcceptDraft()) return;
+    std::shared_ptr<const IncidentPackage> package = previewed_ ? previewed_ : BuildPackage(facts);
+    if (!package) return;
+    const std::string description = description_;
+    saved_report_ = SaveIncidentReport(*package, places_.logs_dir / "reports");
+    save_failed_ = saved_report_.empty();
+    bring_saved_into_view_ = true;
+    if (save_failed_) return;
+    trg::OpenInFileManager(Utf8(saved_report_));
+    trg::OpenUrl(NewIssueUrl(kIssuesUrl, description, facts, Utf8(saved_report_.filename())));
+    description_[0] = '\0';
+    ForgetPreview();
+}
+
 void IncidentPage::DrawDescription(trg::Ui& ui, bool sending) {
     ui.EndRows();
     const bool too_short = problem_ == DraftProblem::kDescriptionTooShort;
@@ -338,7 +355,12 @@ void IncidentPage::DrawPreview(trg::Ui& ui, const ReportFacts& facts, bool sendi
 
 void IncidentPage::DrawSend(trg::Ui& ui, const ReportFacts& facts, bool sending) {
 #ifdef __APPLE__
-    ui.Paragraph("Save a copy of the report, then attach it to a new issue on GitHub.");
+    ui.Paragraph("The report is saved and shown in Finder. GitHub opens with your description already written: drag the saved file into the issue.");
+    ImGui::BeginDisabled(sending);
+    const bool issue = ui.ButtonRow("New issue", "Saves the filtered report, shows it in Finder and opens GitHub.", "Open a new issue", true);
+    ImGui::EndDisabled();
+    if (issue) OpenIssue(facts);
+    ui.EndRows();
     DrawOtherOptions(ui, facts, sending);
     return;
 #endif

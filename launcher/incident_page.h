@@ -51,6 +51,7 @@ private:
     void TogglePreview(const ReportFacts& facts);
     void Send(const ReportFacts& facts);
     void Save(const ReportFacts& facts);
+    void OpenIssue(const ReportFacts& facts);
     void DrawDescription(trg::Ui& ui, bool sending);
     void DrawLogs(trg::Ui& ui, bool sending);
     void DrawPreview(trg::Ui& ui, const ReportFacts& facts, bool sending);

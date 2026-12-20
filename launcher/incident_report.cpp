@@ -443,4 +443,38 @@ fs::path SaveIncidentReport(const IncidentPackage& package, const fs::path& fold
     return out.flush() ? file : fs::path();
 }
 
+namespace {
+std::string PercentEncoded(std::string_view text) {
+    static const char digits[] = "0123456789ABCDEF";
+    std::string out;
+    for (const char c : text) {
+        const unsigned char byte = static_cast<unsigned char>(c);
+        if ((byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') || (byte >= '0' && byte <= '9') || byte == '-' ||
+            byte == '.' || byte == '_' || byte == '~') {
+            out.push_back(c);
+        } else {
+            out.push_back('%');
+            out.push_back(digits[byte >> 4]);
+            out.push_back(digits[byte & 15]);
+        }
+    }
+    return out;
+}
+} // namespace
+
+std::string NewIssueUrl(std::string_view issues_url, std::string_view description, const ReportFacts& facts,
+                        std::string_view saved_file) {
+    constexpr size_t kMostTitleCharacters = 80;
+    const size_t line_end = description.find_first_of("\r\n");
+    std::string_view first_line = description.substr(0, line_end);
+    first_line = first_line.substr(0, BytesOfCharacters(first_line, kMostTitleCharacters));
+    std::string body(description);
+    body += "\n\n### System\n";
+    body += "- App: " + facts.launcher_version + "\n";
+    body += "- Game: " + facts.cusa + " " + facts.game_version + (facts.region.empty() ? "" : " " + facts.region) + "\n";
+    body += "- System: " + facts.operating_system + "\n";
+    body += "\n### Log\nAttach the file `" + std::string(saved_file) + "` here.\n";
+    return std::string(issues_url) + "/new?title=" + PercentEncoded(first_line) + "&body=" + PercentEncoded(body);
+}
+
 } // namespace osl

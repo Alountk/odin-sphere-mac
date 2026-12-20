@@ -660,6 +660,29 @@ size_t Count(const std::string& text, std::string_view part) {
 
 // The launcher sends and listens for nothing on its own: connections are made only by the calls below, and each is made
 // from a button the player presses.
+void TestNewIssueUrl() {
+    ReportFacts facts;
+    facts.launcher_version = "0.3.5";
+    facts.cusa = "CUSA05262";
+    facts.game_version = "1.01";
+    facts.region = "Europe";
+    facts.operating_system = "macOS 26.3";
+    const std::string url = NewIssueUrl("https://github.com/Alountk/odin-sphere-mac/issues", "Crash on boss & more\nSecond line", facts,
+                                        "osl_report_1.txt");
+    CHECK(url.starts_with("https://github.com/Alountk/odin-sphere-mac/issues/new?title=Crash%20on%20boss%20%26%20more&body="));
+    CHECK(url.find("Second%20line") != std::string::npos);
+    CHECK(url.find("CUSA05262%201.01%20Europe") != std::string::npos);
+    CHECK(url.find("macOS%2026.3") != std::string::npos);
+    CHECK(url.find("osl_report_1.txt") != std::string::npos);
+    CHECK(url.find(' ') == std::string::npos && url.find('\n') == std::string::npos && url.find('&', url.find("&body=") + 1) == std::string::npos);
+    const std::string long_title = NewIssueUrl("https://x/issues", std::string(300, 'a') + "\nrest", facts, "f.txt");
+    const size_t title_at = long_title.find("title=") + 6;
+    CHECK(long_title.find("&body=") - title_at == 80);
+    const std::string accents = NewIssueUrl("https://x/issues", std::string(79, 'a') + "\xC3\xA9\xC3\xA9", facts, "f.txt");
+    const std::string accent_title = accents.substr(0, accents.find("&body="));
+    CHECK(accent_title.find("%C3%A9%C3%A9") == std::string::npos && accent_title.find("%C3%A9") != std::string::npos);
+}
+
 void TestNothingHappensByItself() {
     const std::string page = Source("launcher/incident_page.cpp");
     const std::string mine = Source("launcher/my_reports_page.cpp");
@@ -737,7 +760,7 @@ void TestProductionPage() {
     CHECK(Has(page, "reply ? \"A report has a new reply\" : \"A report has an update\""));
     CHECK(Has(page, "if (!service_.endpoint.configured()) WarningText(ui, service_.endpoint.problem.c_str());"));
     CHECK(Has(page, "ImGui::BeginDisabled(sending);") && Has(page, "description_[0] = '\\0';"));
-    CHECK(Count(page, "description_[0] = '\\0';") == 2);
+    CHECK(Count(page, "description_[0] = '\\0';") == 3); // Save, Send, and OpenIssue (macOS)
 
     for (const char* part : {"New reply", "Message from developer", "No longer available", "What was sent", "Remove from this PC", "View details", "Hide details"}) {
         if (!Has(mine, part)) std::printf("  my_reports_page.cpp lacks %s\n", part);
@@ -789,6 +812,7 @@ int main() {
     TestTransportAddress();
     TestHistory(scratch);
     TestUnavailableReports(scratch);
+    TestNewIssueUrl();
     TestNothingHappensByItself();
     TestProductionPage();
     fs::remove_all(scratch, ec);
