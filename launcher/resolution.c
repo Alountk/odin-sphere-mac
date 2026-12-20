@@ -1,5 +1,6 @@
 #include "osl_resolution.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -112,6 +113,18 @@ int osl_apply_snapshot_scale(unsigned char *image, uint64_t image_size, uint32_t
     return 1;
 }
 
+/* The words a site's instruction holds for this resolution: one, or two (low, high) for the packed floats. */
+static size_t site_words(const OslResolutionSite *site, const OslResolution *resolution, uint32_t words[2]) {
+    if (site->packed_floats) {
+        words[0] = float_bits(resolution->width);
+        words[1] = float_bits(resolution->height);
+        return 2;
+    }
+    words[0] = site->pixel_budget ? osl_scaled_budget(site->value, resolution)
+                                  : (uint32_t)(site->height ? resolution->height : resolution->width);
+    return 1;
+}
+
 int osl_apply_resolution(unsigned char *image, uint64_t image_size, const OslResolutionSite *sites, size_t count,
                          const OslResolution *resolution, char *error, size_t error_size) {
     for (size_t i = 0; i < count; ++i) {
@@ -132,16 +145,39 @@ int osl_apply_resolution(unsigned char *image, uint64_t image_size, const OslRes
     }
     for (size_t i = 0; i < count; ++i) {
         const OslResolutionSite *site = &sites[i];
-        if (site->packed_floats) {
-            const uint32_t values[2] = {float_bits(resolution->width), float_bits(resolution->height)};
-            memcpy(image + site->offset + site->opcode_length, values, sizeof(values));
-        } else if (site->pixel_budget) {
-            const uint32_t value = osl_scaled_budget(site->value, resolution);
-            memcpy(image + site->offset + site->opcode_length, &value, 4);
-        } else {
-            const uint32_t value = (uint32_t)(site->height ? resolution->height : resolution->width);
-            memcpy(image + site->offset + site->opcode_length, &value, 4);
-        }
+        uint32_t words[2];
+        const size_t count_words = site_words(site, resolution, words);
+        memcpy(image + site->offset + site->opcode_length, words, count_words * 4);
     }
     return 1;
+}
+
+int osl_site_prepare(const OslResolutionSite *site, const OslResolution *resolution, OslSiteWrite *write) {
+    const unsigned char *op = site->opcode;
+    memset(write, 0, sizeof(*write));
+    site_words(site, resolution, write->words);
+    if (site->opcode_length == 1 && op[0] >= 0xb8 && op[0] <= 0xbf && !site->packed_floats) {
+        write->kind = OSL_SITE_REGISTER32; /* mov r32, imm32 */
+        write->reg = op[0] - 0xb8;
+    } else if (site->opcode_length == 2 && op[0] == 0x41 && op[1] >= 0xb8 && op[1] <= 0xbf && !site->packed_floats) {
+        write->kind = OSL_SITE_REGISTER32; /* mov r8d..r15d, imm32 */
+        write->reg = 8 + (op[1] - 0xb8);
+    } else if (site->opcode_length == 2 && op[0] == 0x48 && op[1] >= 0xb8 && op[1] <= 0xbf && site->packed_floats) {
+        write->kind = OSL_SITE_REGISTER64; /* movabs r64, imm64 */
+        write->reg = op[1] - 0xb8;
+    } else if (site->opcode_length == 7 && op[0] == 0xc7 && op[1] == 0x84 && op[2] == 0x24 && !site->packed_floats) {
+        write->kind = OSL_SITE_STACK32; /* mov dword [rsp+disp32], imm32 */
+        memcpy(&write->displacement, op + 3, 4);
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
+void osl_site_execute(const OslSiteWrite *write, uint64_t registers[16]) {
+    switch (write->kind) {
+    case OSL_SITE_REGISTER32: registers[write->reg] = write->words[0]; break; /* a 32-bit write clears the high half */
+    case OSL_SITE_REGISTER64: registers[write->reg] = write->words[0] | ((uint64_t)write->words[1] << 32); break;
+    case OSL_SITE_STACK32: memcpy((void *)(uintptr_t)(registers[OSL_RSP] + (int64_t)write->displacement), &write->words[0], 4); break;
+    }
 }
