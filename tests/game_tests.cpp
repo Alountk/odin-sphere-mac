@@ -6053,11 +6053,19 @@ void TestPadDefaults() {
     const char* const names[OSL_PAD_COUNT] = {"a", "b", "x", "y", "leftshoulder", "rightshoulder", "lefttrigger",
                                               "righttrigger", "leftstick", "rightstick", "start", "back", "dpup",
                                               "dpdown", "dpleft", "dpright"};
+    CHECK(std::string(osl_pad_source_label_for(SDL_GAMEPAD_BUTTON_SOUTH, 1)) == "Cross");
+    CHECK(std::string(osl_pad_source_label_for(SDL_GAMEPAD_BUTTON_SOUTH, 0)) == "A");
+    CHECK(std::string(osl_pad_source_label_for(OSL_PAD_SOURCE_LEFT_TRIGGER, 1)) == "L2");
+    CHECK(std::string(osl_pad_source_label_for(OSL_PAD_SOURCE_LEFT_TRIGGER, 0)) == "LT / L2");
+    CHECK(std::string(osl_pad_source_label_for(SDL_GAMEPAD_BUTTON_DPAD_UP, 1)) == "D-pad up");
     for (int action = 0; action < OSL_PAD_COUNT; ++action) {
         char name[32];
         CHECK(std::string(osl_pad_source_name(osl_pad_actions[action].default_source, name, sizeof(name))) == names[action]);
         CHECK(osl_pad_source_from_name(names[action]) == osl_pad_actions[action].default_source);
         CHECK(!std::string(osl_pad_source_label(osl_pad_actions[action].default_source)).empty());
+        CHECK(!std::string(osl_pad_source_label_for(osl_pad_actions[action].default_source, 1)).empty());
+        CHECK(std::string(osl_pad_source_label_for(osl_pad_actions[action].default_source, 0)) ==
+              osl_pad_source_label(osl_pad_actions[action].default_source));
         if (action != OSL_PAD_L2 && action != OSL_PAD_R2) {
             const OslPadOutput output = PadOutput(map, PadInput({osl_pad_actions[action].default_source}));
             CHECK(output.pressed == (1u << action) && output.l2 == 0 && output.r2 == 0);

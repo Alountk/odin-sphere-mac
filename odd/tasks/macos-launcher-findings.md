@@ -27,7 +27,7 @@ Works: language (launcher has only English and Portuguese (Brazil)), VSync and f
 - Later: F12, controller handling like OpenCrown.
 
 ## Tasks
-- T1 v0.3.6 text and label fixes: pending
+- T1 v0.3.6 text and label fixes (F6 F7 F8 F9 F10): code and tests done, waiting for the user to check on screen; F3 and F4 not done
 - T2 v0.4.0 launcher return + pixel density: pending
 - T3 v0.5.0 prove and fix patches on translated code: pending
 

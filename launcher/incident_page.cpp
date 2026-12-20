@@ -152,7 +152,9 @@ void IncidentPage::Draw(trg::Ui& ui, const ReportFacts& facts) {
     KeepClearOfScrollbar(std::floor(trg::layout::kContentPadding * ui.scale()));
     AccentText(ui, kPrivacyHeadline);
     ui.Paragraph(kPrivacyNote);
+#ifndef __APPLE__
     if (!service_.endpoint.configured()) WarningText(ui, service_.endpoint.problem.c_str());
+#endif
     if (my_reports_.HasUpdates()) {
         const bool reply = my_reports_.HasNewReply();
         if (ui.ButtonRow(reply ? "A report has a new reply" : "A report has an update",
@@ -164,9 +166,16 @@ void IncidentPage::Draw(trg::Ui& ui, const ReportFacts& facts) {
     DrawDescription(ui, sending);
     ui.Heading("2. Choose one game log");
     DrawLogs(ui, sending);
+#ifdef __APPLE__
+    // macOS has no report service: the report is saved and attached to an issue on GitHub.
+    ui.Heading("3. Preview the report");
+    DrawPreview(ui, facts, sending);
+    ui.Heading("4. Save and report on GitHub");
+#else
     ui.Heading("3. Preview what will be sent");
     DrawPreview(ui, facts, sending);
     ui.Heading("4. Send");
+#endif
     DrawSend(ui, facts, sending);
     ui.EndRows();
     my_reports_.Draw(ui, service_);
@@ -328,6 +337,11 @@ void IncidentPage::DrawPreview(trg::Ui& ui, const ReportFacts& facts, bool sendi
 }
 
 void IncidentPage::DrawSend(trg::Ui& ui, const ReportFacts& facts, bool sending) {
+#ifdef __APPLE__
+    ui.Paragraph("Save a copy of the report, then attach it to a new issue on GitHub.");
+    DrawOtherOptions(ui, facts, sending);
+    return;
+#endif
     ImGui::BeginDisabled(sending || !service_.endpoint.configured());
     const bool send = ui.ButtonRow("Send report", "Sends the selected log after the privacy filter is applied.",
                                    sending ? "Sending..." : "Send report", true);

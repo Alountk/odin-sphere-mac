@@ -235,7 +235,7 @@ CHEATS	TRAPAÇAS
 Not saved to the launcher	Não é salvo no launcher
 %s Close	%s Fechar
 Controller	Controle
-Automatic: Xbox controllers work without setup.	Automático: controles de Xbox funcionam sem configuração.
+Automatic: controllers work without setup.	Automático: os controles funcionam sem configuração.
 Controller prompts	Ícones de botões
 The button images shown in the game's prompts. They do not change the bindings.	As imagens de botões mostradas nas instruções do jogo. Elas não alteram o mapeamento.
 Install the game first	Instale o jogo primeiro
@@ -395,6 +395,9 @@ Show	Mostrar
 2. Choose one game log	2. Escolha um log do jogo
 3. Preview what will be sent	3. Confira o que será enviado
 4. Send	4. Enviar
+3. Preview the report	3. Confira o relatório
+4. Save and report on GitHub	4. Salve e relate no GitHub
+Save a copy of the report, then attach it to a new issue on GitHub.	Salve uma cópia do relatório e anexe-a a uma nova issue no GitHub.
 Please describe the problem, minimum 10 characters	Descreva o problema com no mínimo 10 caracteres
 What were you doing, what went wrong, and does it happen every time?	O que você estava fazendo, o que deu errado e isso acontece toda vez?
 No game log is available yet, so a report cannot be sent. Start the game once and try again. With Detailed logging off on the About page, only sessions that crashed keep a log.	Ainda não há nenhum log do jogo, então não é possível enviar um relatório. Inicie o jogo uma vez e tente novamente. Com Log detalhado desligado na página Sobre, só as sessões que falharam mantêm um log.
