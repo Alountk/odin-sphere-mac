@@ -9,10 +9,10 @@ Objective: the render resolution chosen in the launcher takes effect in the tran
 - S5 Out of scope for this feature: the snapshot scale site (`osl_apply_snapshot_scale`, rewritten code, not a constant), cheats, skip intro, bookshelf unlock, title menu exit.
 
 ## Tasks
-- T1 S4: site list text for a build's resolution sites (pure function with tests; the 7 instruction forms: mov ecx/edx/esi/r8d imm32, movabs rax/rcx imm64, mov dword [rsp+0xf8] imm32). Inline. pending
-- T2 S2 S3: `--patches` passed to the translator for the eboot, and the site list in the library cache key. Inline. pending
-- T3 S4: the value a site takes for a resolution, and the hook that applies it to the guest registers or memory (shared with osl_apply_resolution, tested on a fake register file). Inline. pending
-- T4 S1 S3: loader installs the hooks after the eboot module is registered. Inline. pending
+- T1 S4: site list text for a build's resolution sites (pure function with tests). Inline. done: cc9c577, osl-tests 8372 checks
+- T2 S2 S3: `--patches` passed to the translator for the eboot, and the site list in the library cache key. Inline. done: osl-game-library-tests 75 checks; the real translator accepted all 17 sites of Europe 1.01 and made 17 slots
+- T3 S4: the value a site takes for a resolution, and the hook that applies it to the guest registers or memory (`osl_site_prepare`/`osl_site_execute`, values shared with osl_apply_resolution, tested on a fake register file; every site of every build decodes). Inline. done, osl-tests 8468 checks
+- T4 S1 S3: `recomp_apply_resolution` installs the hooks after `recomp_prepare` (arm64 path of src/loader.c). Inline. done (compiles; behaviour is checked in T5)
 - T5 S1: check by hand with the Resolution counter at 4K and at the native resolution; look at the picture; record what the snapshot scale site needs. Risk: delivery (item 5: changes what is translated, so every player retranslates once). pending
 
 ## Log
