@@ -37,6 +37,7 @@
 #include "osl_skip_intro.h"
 #include "osl_title_menu_exit.h"
 #include "page_icons.h"
+#include "self_image.h"
 #include "runtime_cheats.h"
 #include "settings.h"
 #include "test_support.h"
@@ -991,6 +992,29 @@ void TestTranslatedPatches() {
     // An image without the sites has none.
     const Bytes noise(0x10000, 0x90);
     CHECK(osl_cheat_patches(noise.data(), noise.size(), ranges.data(), 1, patches, 16, &covered) == 0 && covered == 0);
+
+    // The launcher's list for the translator, from the executable file: one `bytes` line per patch, region start first.
+    self_image::Segment code;
+    code.vaddr = 0;
+    code.memsz = source.size();
+    code.data = source;
+    const fs::path dir = TempDir("cheats-translated-patches");
+    const fs::path eboot = dir / "eboot.bin";
+    const Bytes self = self_image::MakeSelf({code});
+    {
+        std::ofstream out(eboot, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(self.data()), static_cast<std::streamsize>(self.size()));
+    }
+    const std::string list = CheatPatchList(eboot);
+    size_t lines = 0;
+    for (const char c : list) lines += c == '\n';
+    CHECK(lines == 7);
+    char first[160];
+    std::snprintf(first, sizeof(first), "bytes %llx %llx %s %s\n", static_cast<unsigned long long>(patches[0].region),
+                  static_cast<unsigned long long>(patches[0].at), "0f4ec3", "909090");
+    CHECK(list.find(first) == 0);  // the cheats come in table order: Max Gold Gain's first site first
+    CHECK(CheatPatchList(dir / "missing.bin").empty());
+    fs::remove_all(dir);
 }
 
 void TestOverlapCheck() {

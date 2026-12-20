@@ -1075,7 +1075,7 @@ std::string lift_function_table(const std::set<uint64_t>& functions, const std::
     }
     // A patch listed by the offset of some bytes inside an instruction is switched under that offset too.
     for (const auto& [alias, site] : patch_aliases) {
-        if (!patches.count(site)) continue;
+        if (alias == site || !patches.count(site)) continue;  // an alias at the instruction start is the slot itself
         regs += fmt("  dcp::rt::register_patch_slot(\"%s\", 0x%llxu, &%s);\n", module.c_str(), (unsigned long long)alias, patch_name(site, module).c_str());
     }
     std::string out = slots + "#include \"dcp_dispatch.h\"\nnamespace {\nconst dcp::rt::FnEntry kFunctions" + sfx + "[] = {\n";
