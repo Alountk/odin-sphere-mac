@@ -504,6 +504,10 @@ Bytes AwardStart(std::string& source) {
 }
 
 void TestNative() {
+#if !defined(__x86_64__) && !defined(_M_X64)
+    std::printf("skipped: the award runs as x86 code on this processor\n");
+    return;
+#endif
     std::string source;
     const Bytes start = AwardStart(source);
     CHECK(start == Hex(kAwardStart));

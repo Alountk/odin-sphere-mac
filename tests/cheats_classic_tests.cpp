@@ -1909,7 +1909,12 @@ void TestMatrix() {
 }
 
 void TestSemantics() {
-    if (!__builtin_cpu_supports("bmi") || !__builtin_cpu_supports("avx")) {
+#if defined(__x86_64__) || defined(_M_X64)
+    const bool can_run = __builtin_cpu_supports("bmi") && __builtin_cpu_supports("avx");
+#else
+    const bool can_run = false;  // the models are x86 code
+#endif
+    if (!can_run) {
         std::printf("skipped: the semantic models run BMI1 and AVX code, which the game itself needs\n");
         return;
     }

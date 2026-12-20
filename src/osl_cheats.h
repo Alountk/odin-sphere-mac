@@ -154,6 +154,25 @@ unsigned osl_install_cheats_engines(unsigned char *image, uint64_t image_size, c
 unsigned osl_install_cheats(unsigned char *image, uint64_t image_size, const OslCodeRange *ranges, size_t range_count,
                             unsigned char *stubs, size_t stubs_size, unsigned char *flags, OslCheatScan *scans);
 
+/* The translated game never reads its image, so its cheats are not hooked with x86 stubs: a cheat whose every Refined
+ * site only swaps bytes inside one instruction (no code of its own) is switched with a translator patch (`bytes` line of
+ * dcp_recompile --patches, then rt::set_patch). One such patch. */
+enum { OSL_CHEAT_PATCH_MAX_BYTES = 16 };
+typedef struct {
+    OslCheat cheat;
+    uint64_t region;  /* image offset of an instruction start at or before `at` (the hooked region's start) */
+    uint64_t at;      /* image offset of the bytes; the translator patch is switched by it */
+    size_t size;
+    unsigned char expected[OSL_CHEAT_PATCH_MAX_BYTES];    /* the image's bytes there */
+    unsigned char replacement[OSL_CHEAT_PATCH_MAX_BYTES]; /* what the cheat puts there */
+} OslCheatPatch;
+
+/* Scans like osl_install_cheats_engines and writes the patches of every Refined cheat that is COMPLETE and has no
+ * code of its own, all of its sites or none, cheat by cheat in table order. Reads only. Returns how many patches were
+ * written (at most `max`); `cheats` (may be NULL) receives the mask of the cheats covered. */
+size_t osl_cheat_patches(const unsigned char *image, uint64_t image_size, const OslCodeRange *ranges, size_t range_count,
+                         OslCheatPatch *out, size_t max, unsigned *cheats);
+
 /* "Max Gold Gain on, Infinite PP on, 4 off", or "all off". */
 void osl_cheat_summary(unsigned enabled, char *text, size_t size);
 

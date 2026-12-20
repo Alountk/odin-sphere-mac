@@ -912,6 +912,44 @@ static int install_group(unsigned char *image, uint64_t image_size, OslCheatScan
     return 1;
 }
 
+size_t osl_cheat_patches(const unsigned char *image, uint64_t image_size, const OslCodeRange *ranges, size_t range_count,
+                         OslCheatPatch *out, size_t max, unsigned *cheats) {
+    OslCheatScan all[GROUP_COUNT];
+    scan_groups(image, image_size, ranges, range_count, all);
+    size_t count = 0;
+    unsigned mask = 0;
+    for (int c = 0; c < OSL_CHEAT_COUNT; ++c) {
+        const OslCheatScan *scan = &all[OSL_ENGINE_REFINED * ENGINE_GROUPS + c];
+        const SiteGroup group = group_of(OSL_ENGINE_REFINED * ENGINE_GROUPS + c);
+        size_t needed = 0;
+        int plain = scan->state == OSL_CHEAT_COMPLETE && group.site_count > 0;
+        for (size_t s = 0; plain && s < group.site_count; ++s) {
+            const OslCheatSite *site = &group.sites[s];
+            plain = site->kind == OSL_CHEAT_SITE_HOOK && !site->changed && site->replacement &&
+                    site->patch_size > 0 && site->patch_size <= OSL_CHEAT_PATCH_MAX_BYTES;
+            const int64_t region = (int64_t)scan->sites[s].at[0] + site->region_at;
+            plain = plain && region >= 0 && scan->sites[s].patch >= (uint64_t)region &&
+                    scan->sites[s].patch + site->patch_size <= image_size &&
+                    scan->sites[s].patch + site->patch_size <= (uint64_t)region + site->region_size;
+            ++needed;
+        }
+        if (!plain || count + needed > max) continue;
+        for (size_t s = 0; s < group.site_count; ++s) {
+            const OslCheatSite *site = &group.sites[s];
+            OslCheatPatch *patch = &out[count++];
+            patch->cheat = (OslCheat)c;
+            patch->region = (uint64_t)((int64_t)scan->sites[s].at[0] + site->region_at);
+            patch->at = scan->sites[s].patch;
+            patch->size = site->patch_size;
+            memcpy(patch->expected, image + patch->at, site->patch_size);
+            memcpy(patch->replacement, site->replacement, site->patch_size);
+        }
+        mask |= osl_cheat_bit((OslCheat)c);
+    }
+    if (cheats) *cheats = mask;
+    return count;
+}
+
 unsigned osl_install_cheats_engines(unsigned char *image, uint64_t image_size, const OslCodeRange *ranges, size_t range_count,
                                     unsigned char *stubs, size_t stubs_size, unsigned char *flags,
                                     OslCheatScan scans[OSL_CHEAT_COUNT], OslCheatScan classic_scans[OSL_CHEAT_COUNT],
