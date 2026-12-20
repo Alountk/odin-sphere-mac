@@ -171,12 +171,13 @@ static void test_emit_and_run() {
         try { emit_module(m, o); } catch (const std::runtime_error&) { refused = true; }
         CHECK(refused);
     }
-    // Two bytes lines in one instruction both apply (the instruction is registered once); the same byte twice is refused.
+    // The host switches it by the offset of its bytes, so the slot is registered under that offset too.
+    CHECK(read_file(dir + "/b/m_table.cpp").find("register_patch_slot(\"m\", 0x101u, &dcp_patch_m_100);") != std::string::npos);
+    // Two bytes lines in one instruction would share one switch: refused.
+    refused = false;
     o.patches = {{0x101, {{0x05}, {0x07}, true, 0x100}}, {0x102, {{0x00}, {0x01}, true, 0x100}}};
-    o.out_dir = dir + "/b2";
-    mkdir(o.out_dir.c_str(), 0700);
-    emit_module(m, o);
-    CHECK(read_file(o.out_dir + "/m_table.cpp").find("dcp_patch_m_100") != std::string::npos);
+    try { emit_module(m, o); } catch (const std::runtime_error&) { refused = true; }
+    CHECK(refused);
     o.patches.clear();
 
     // Site hooks: a host hook slot before the instruction at 0x100; refused like a patch when it does not belong to this module.

@@ -158,7 +158,8 @@ static BytePatch whole_instruction(const LoadedModule& m, uint64_t at, const Byt
     throw std::runtime_error(where + "no instruction found from the start given");
 }
 
-static PatchMap build_patch_map(const LoadedModule& m, const std::map<uint64_t, BytePatch>& listed) {
+static PatchMap build_patch_map(const LoadedModule& m, const std::map<uint64_t, BytePatch>& listed,
+                                std::map<uint64_t, uint64_t>& aliases) {
     PatchMap out;
     std::map<uint64_t, BytePatch> patches;
     for (const auto& [at, p] : listed) {
@@ -169,14 +170,9 @@ static PatchMap build_patch_map(const LoadedModule& m, const std::map<uint64_t, 
         uint64_t start = 0;
         BytePatch whole = whole_instruction(m, at, p, start);
         if (listed.count(start) && !listed.at(start).inside) throw std::runtime_error("patch list: a bytes line and a patch share an instruction");
-        auto [it, fresh] = patches.emplace(start, whole);
-        if (!fresh) {  // two bytes lines in one instruction: merge when they do not overlap
-            for (size_t i = 0; i < whole.repl.size(); ++i)
-                if (whole.repl[i] != whole.expect[i]) {
-                    if (it->second.repl[i] != it->second.expect[i]) throw std::runtime_error("patch list: two bytes lines change the same byte");
-                    it->second.repl[i] = whole.repl[i];
-                }
-        }
+        // One switch per instruction: two bytes lines in one instruction would be switched together, so they are refused.
+        if (!patches.emplace(start, whole).second) throw std::runtime_error("patch list: two bytes lines in one instruction");
+        aliases[at] = start;
     }
     for (const auto& [off, p] : patches) {
         char at[32];
@@ -226,7 +222,8 @@ EmitStats emit_module(const LoadedModule& m, const EmitOptions& o) {
     std::set<uint64_t> starts;
     for (const FdeRange& r : funcs) starts.insert(r.start);
     const int shards = std::max(1, o.shards);
-    const PatchMap patches = build_patch_map(m, o.patches);
+    std::map<uint64_t, uint64_t> patch_aliases;
+    const PatchMap patches = build_patch_map(m, o.patches, patch_aliases);
     const SiteMap sites = build_site_map(m, o.sites);
     std::set<uint64_t> sites_hit;
     const std::string head = lift_prelude() + lift_declarations(starts, o.module, o.hooks, patches, sites);
@@ -271,7 +268,7 @@ EmitStats emit_module(const LoadedModule& m, const EmitOptions& o) {
         std::snprintf(name, sizeof name, "%s_%03d.cpp", o.module.c_str(), i);
         if (bodies[size_t(i)].size() > head.size() || i == 0) write(name, bodies[size_t(i)]);
     }
-    write(o.module + "_table.cpp", lift_prelude() + lift_declarations(starts, o.module, o.hooks, patches, sites) + lift_function_table(starts, o.module, o.hooks, patches, sites));
+    write(o.module + "_table.cpp", lift_prelude() + lift_declarations(starts, o.module, o.hooks, patches, sites) + lift_function_table(starts, o.module, o.hooks, patches, sites, patch_aliases));
     return st;
 }
 

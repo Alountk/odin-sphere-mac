@@ -1056,7 +1056,8 @@ std::string lift_declarations(const std::set<uint64_t>& functions, const std::st
 }
 
 std::string lift_function_table(const std::set<uint64_t>& functions, const std::string& module, const std::set<uint64_t>& hooks,
-                                const PatchMap& patches, const SiteMap& sites) {
+                                const PatchMap& patches, const SiteMap& sites,
+                                const std::map<uint64_t, uint64_t>& patch_aliases) {
     const std::string sfx = module.empty() ? "" : "_" + module;
     std::string slots, regs;
     for (const auto& [site, target] : sites) {
@@ -1071,6 +1072,11 @@ std::string lift_function_table(const std::set<uint64_t>& functions, const std::
     for (const auto& [site, alt] : patches) {
         slots += "uint8_t " + patch_name(site, module) + " = 0;\n";
         regs += fmt("  dcp::rt::register_patch_slot(\"%s\", 0x%llxu, &%s);\n", module.c_str(), (unsigned long long)site, patch_name(site, module).c_str());
+    }
+    // A patch listed by the offset of some bytes inside an instruction is switched under that offset too.
+    for (const auto& [alias, site] : patch_aliases) {
+        if (!patches.count(site)) continue;
+        regs += fmt("  dcp::rt::register_patch_slot(\"%s\", 0x%llxu, &%s);\n", module.c_str(), (unsigned long long)alias, patch_name(site, module).c_str());
     }
     std::string out = slots + "#include \"dcp_dispatch.h\"\nnamespace {\nconst dcp::rt::FnEntry kFunctions" + sfx + "[] = {\n";
     for (uint64_t f : functions) out += fmt("  {0x%llxu, %s},\n", (unsigned long long)f, function_name(f, module).c_str());
