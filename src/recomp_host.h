@@ -30,6 +30,10 @@ void recomp_prepare(void *image, uint64_t size);
 int recomp_apply_resolution(const OslResolutionSite *sites, size_t count, const OslResolution *resolution, char *error,
                             size_t error_size);
 
+/* Switches a patch of the translated eboot (a translator `bytes` or whole-instruction patch) by the image offset it was
+ * listed with. 0 when the translated game holds no such patch. */
+int recomp_set_patch(uint64_t image_offset, int on);
+
 /* Registers the recompiled code of linked module `index` (link order: 0 = libc.prx, 1 = libSceFios2.prx)
  * mapped at `base` (`size` bytes). Modules without a recompiled artifact are reported and left unregistered. */
 void recomp_register_module(unsigned index, void *base, uint64_t size);

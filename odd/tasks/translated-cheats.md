@@ -10,8 +10,8 @@ Objective: the cheats chosen in the launcher or the in-game menu take effect in 
 
 ## Tasks
 - T1 S2: translator directive `bytes <hex instruction start> <hex offset> <hex expected> <hex replacement>` (the start comes from the cheat scan: the region start is an instruction boundary) in the patch list: bytes anywhere inside ONE instruction (P1 and P2 change one byte in the middle of a VEX instruction); the translator finds the instruction, checks the expected bytes, applies the change and registers the usual switchable patch. Tests in recomp/tests. Inline. done (recomp ctest 8/8)
-- T2 S2 S3 S4: the launcher builds the cheat patch lines from the same scan the build diagnostics use (`ScanCheats`), for the Refined sites with no new code, and joins them with the resolution sites in the eboot patch list (key and translation). Inline. pending
-- T3 S2 S4: arm64 loader and `runtime_cheats`: scan without installing x86 stubs, remember each cheat's patch offsets, and `Publish()` switches them with `set_patch`. Availability as before. Inline. pending
+- T2 S2 S3 S4: the launcher builds the cheat patch lines from the same scan the build diagnostics use (`ScanCheats`), for the Refined sites with no new code, and joins them with the resolution sites in the eboot patch list (key and translation). Inline. done: CheatPatchList on the real Europe 1.01 eboot gives 7 lines and the real translator accepts them with the 17 resolution sites; osl-cheats-tests (built for arm64 for the first time: x86-only guards added) 3613 checks.
+- T3 S2 S4: arm64 loader and `runtime_cheats`: scan without installing x86 stubs, remember each cheat's patch offsets, and `Publish()` switches them with `set_patch`. Availability: only the cheats covered; Health, Experience and everything Classic say "unavailable in the translated game". Inline. done (runtime_cheats_use_patches / runtime_cheats_apply / recomp_set_patch, tests with a fake switch)
 - T4 S1 S2: check on screen with the user's game: gold, phozon, AP, PP, POW, arrows; every cheat off equals before. Risk: delivery (item 5, changes what is translated, retranslation once) and item 3 for the patch-list format. pending
 
 ## Log

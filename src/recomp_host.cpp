@@ -112,6 +112,10 @@ dcp::rt::u64 call_guest_at(void *image, dcp::rt::u64 off, dcp::rt::u64 a0, dcp::
 
 }  // namespace
 
+extern "C" int recomp_set_patch(uint64_t image_offset, int on) {
+    return dcp::rt::set_patch("eboot", image_offset, on != 0) ? 1 : 0;
+}
+
 void recomp_prepare(void *image, uint64_t size) {
     static bool done = false;  // idempotent: the loader may call this again on re-entry
     if (done) return;

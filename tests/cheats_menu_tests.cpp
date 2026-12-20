@@ -7,6 +7,7 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <set>
 #include <string>
 #include <thread>
@@ -117,6 +118,62 @@ void TestRuntimeState() {
     CHECK(runtime_cheat_toggle(-1) == -1 && runtime_cheat_toggle(OSL_CHEAT_COUNT) == -1 && !runtime_cheat_enabled(99));
     runtime_cheats_set_available(0, nullptr);
     runtime_cheats_start(0);
+}
+
+// The translated game: a cheat is a set of patches, switched whenever its effective state changes.
+std::map<uint64_t, int> g_patch_state;
+int g_switch_calls = 0;
+int FakeSwitch(uint64_t at, int on) {
+    ++g_switch_calls;
+    const auto it = g_patch_state.find(at);
+    if (it == g_patch_state.end()) return 0;  // the translated game holds no such patch
+    it->second = on;
+    return 1;
+}
+
+void TestPatchSwitching() {
+    OslCheatPatch patches[3] = {};
+    patches[0].cheat = OSL_CHEAT_MAX_GOLD_GAIN;
+    patches[0].at = 0x1000;
+    patches[1].cheat = OSL_CHEAT_MAX_GOLD_GAIN;  // two sites, one switch
+    patches[1].at = 0x2000;
+    patches[2].cheat = OSL_CHEAT_INFINITE_PP;
+    patches[2].at = 0x3000;
+    g_patch_state = {{0x1000, 0}, {0x2000, 0}, {0x3000, 0}};
+    volatile uint8_t flags[OSL_CHEAT_COUNT + 1] = {};
+
+    runtime_cheats_use_patches(patches, 3, FakeSwitch);
+    runtime_cheats_start(osl_cheat_bit(OSL_CHEAT_INFINITE_PP));  // saved on, before the patches exist
+    runtime_cheats_set_available(osl_cheat_bit(OSL_CHEAT_MAX_GOLD_GAIN) | osl_cheat_bit(OSL_CHEAT_INFINITE_PP), flags);
+    CHECK(g_patch_state[0x3000] == 1 && g_patch_state[0x1000] == 0 && g_patch_state[0x2000] == 0);
+    CHECK(flags[OSL_CHEAT_INFINITE_PP] == 1);  // the flag bytes still follow, for the x86 hooks
+
+    CHECK(runtime_cheat_toggle(OSL_CHEAT_MAX_GOLD_GAIN) == 1);
+    CHECK(g_patch_state[0x1000] == 1 && g_patch_state[0x2000] == 1 && g_patch_state[0x3000] == 1);
+    CHECK(runtime_cheat_toggle(OSL_CHEAT_INFINITE_PP) == 0);
+    CHECK(g_patch_state[0x3000] == 0 && g_patch_state[0x1000] == 1);
+    CHECK(runtime_cheat_toggle(OSL_CHEAT_MAX_GOLD_GAIN) == 0);
+    CHECK(g_patch_state[0x1000] == 0 && g_patch_state[0x2000] == 0);
+
+    // A cheat that is not available is never switched on, saved or not.
+    runtime_cheats_start(osl_cheat_bit(OSL_CHEAT_INFINITE_PP) | osl_cheat_bit(OSL_CHEAT_INFINITE_ARROWS));
+    runtime_cheats_set_available(osl_cheat_bit(OSL_CHEAT_MAX_GOLD_GAIN), flags);
+    CHECK(g_patch_state[0x3000] == 0);
+    CHECK(runtime_cheat_toggle(OSL_CHEAT_INFINITE_PP) == -1 && g_patch_state[0x3000] == 0);
+
+    // Patches the translated game did not register yet are skipped, and runtime_cheats_apply switches them later.
+    g_patch_state.clear();
+    runtime_cheats_start(osl_cheat_bit(OSL_CHEAT_MAX_GOLD_GAIN));
+    runtime_cheats_set_available(osl_cheat_bit(OSL_CHEAT_MAX_GOLD_GAIN), flags);
+    g_patch_state = {{0x1000, 0}, {0x2000, 0}};
+    runtime_cheats_apply();
+    CHECK(g_patch_state[0x1000] == 1 && g_patch_state[0x2000] == 1);
+
+    runtime_cheats_use_patches(nullptr, 0, nullptr);  // the other tests use flag bytes only
+    const int calls = g_switch_calls;
+    runtime_cheats_start(0);
+    runtime_cheats_set_available(kAll, flags);
+    CHECK(g_switch_calls == calls);
 }
 
 void TestSessionNeverWritesSettings() {
@@ -553,6 +610,7 @@ void TestThreadSafety() {
 void RunMenuTests() {
     TestSession();
     TestRuntimeState();
+    TestPatchSwitching();
     TestSessionNeverWritesSettings();
     TestMenuModel();
     TestMenuScaling();

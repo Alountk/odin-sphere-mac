@@ -3,7 +3,10 @@
 #ifndef OSL_RUNTIME_CHEATS_H
 #define OSL_RUNTIME_CHEATS_H
 
+#include <stddef.h>
 #include <stdint.h>
+
+#include "osl_cheats.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -16,6 +19,16 @@ void runtime_cheats_start(unsigned saved_mask);
 /* The cheats whose hooks are in (osl_install_cheats' result) and the hooks' flag bytes (OSL_CHEAT_COUNT of them), which
  * this module keeps equal to each cheat's effective state. */
 void runtime_cheats_set_available(unsigned available_mask, volatile uint8_t *hook_flags);
+
+/* The translated game has no flag bytes to read: a cheat is a set of translator patches (osl_cheat_patches), and this
+ * module switches them, through `set_patch(at, on)`, whenever a cheat's effective state changes. `set_patch` returns 0
+ * for a patch the translated game does not hold. The patches are copied. Call before runtime_cheats_start. */
+typedef int (*RuntimeCheatPatchSwitch)(uint64_t at, int on);
+void runtime_cheats_use_patches(const OslCheatPatch *patches, size_t count, RuntimeCheatPatchSwitch set_patch);
+
+/* Switches every patch to its cheat's state again: for after the translated game registered its patches, which is
+ * later than the first state is published. */
+void runtime_cheats_apply(void);
 
 unsigned runtime_cheats_available_mask(void);
 int runtime_cheat_available(int cheat);
