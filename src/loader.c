@@ -1329,6 +1329,12 @@ int main(int argc, char **argv) {
 #if defined(__aarch64__)
     recomp_prepare(image, size);
     for (uint64_t m=0;m<module_count;++m) recomp_register_module((unsigned)m,image+modules[m].base,modules[m].size);
+    /* The translated game never reads the image: the resolution is done by hooks at its sites, not by the patch above. */
+    if (render_resolution!=&osl_resolutions[0] || aspect_ratio!=&osl_aspect_ratios[0]) {
+        char error[320];
+        if (!recomp_apply_resolution(game_build.resolution_sites,game_build.resolution_site_count,&render_target,error,sizeof(error)))
+            fail_running(error);
+    }
 #endif
     if (native_libc) {
         for (uint64_t m=0;m<module_count;++m) {
