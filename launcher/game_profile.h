@@ -15,7 +15,12 @@
 namespace osl {
 
 inline constexpr char kGameTitle[] = "Odin Sphere Leifthrasir";
+#ifdef __APPLE__
+// The macOS port is maintained in its own repository; saulob stays credited as the author of the PC port.
+inline constexpr char kPortRepository[] = "github.com/Alountk/odin-sphere-mac";
+#else
 inline constexpr char kPortRepository[] = "github.com/saulob/odin-sphere-leifthrasir-pc";
+#endif
 inline constexpr char kAuthorUrl[] = "https://github.com/saulob";
 inline constexpr char kSponsorUrl[] = "https://github.com/sponsors/saulob";
 #ifdef __APPLE__
