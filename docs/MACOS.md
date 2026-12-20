@@ -33,6 +33,13 @@ The recompiled game is generated from your own copy and is never committed or di
 game on the player's Mac into their data folder. `tools/package-macos.sh` runs `tools/check-bundle-no-game-code.sh` and
 refuses a bundle that holds translated code (`--allow-game-code` is for local use and cannot make a disk image).
 
+## The launcher after the game
+
+The game runs inside the launcher's process, so closing it ends the process. When Play was pressed in the launcher window,
+`src/osl_relaunch.c` starts a background shell that waits for that process to end and runs the app again with `--launcher`
+(not when **Show this launcher** is off). Set `OSL_NO_RELAUNCH=1` to turn it off, for example in scripts that start the
+app and expect it to end with the game.
+
 ## Releasing
 
 `tools/package-macos.sh --dmg` writes `Odin-Sphere-Leifthrasir-macOS-arm64-v<version>.dmg` and `…-v<version>.sha256` in

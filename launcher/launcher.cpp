@@ -1730,8 +1730,12 @@ OslLauncherResult PlayOrExplain(const OslLauncherConfig& config) {
 } // namespace
 } // namespace osl
 
+static bool g_played_from_window = false;
+extern "C" int osl_launcher_played_from_window(void) { return g_played_from_window ? 1 : 0; }
+
 extern "C" OslLauncherResult osl_launcher_run(const OslLauncherConfig* config) {
     using namespace osl;
+    g_played_from_window = false;
     const GamePaths paths{PathFromUtf8(config->app0 ? config->app0 : ""), PathFromUtf8(config->image_dir ? config->image_dir : "")};
     LauncherSettings settings(SettingsPath(*config));
     UseTextLanguageOf(settings);
@@ -1760,6 +1764,7 @@ extern "C" OslLauncherResult osl_launcher_run(const OslLauncherConfig* config) {
         std::fprintf(stderr, "Launcher: could not open its window; %s\n", ready ? "starting the game" : "game files are not ready");
         return ready ? PlayOrExplain(*config) : OSL_LAUNCHER_QUIT;
     }
+    g_played_from_window = outcome == Outcome::kPlay;
     return outcome == Outcome::kPlay ? OSL_LAUNCHER_PLAY : OSL_LAUNCHER_QUIT;
 }
 

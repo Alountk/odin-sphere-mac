@@ -123,6 +123,8 @@ The launcher checks the package before unpacking anything, and the `eboot.bin` h
 
 Keyboard in the launcher: **Enter** plays, **Cmd+S** saves the settings, **Cmd+Q** quits.
 
+When you close the game, the launcher opens again after a few seconds, so you can change a setting and play again. To quit for good, quit the launcher. If you turned **Show this launcher** off, it does not come back.
+
 ### Updating the app
 
 The launcher checks this repository's [latest release](https://github.com/Alountk/odin-sphere-mac/releases/latest) when it starts. If there is a newer one, a banner offers **UPDATE NOW**: it downloads the disk image, checks it against the SHA-256 published by GitHub (or the `.sha256` file next to it), replaces the app and reopens it with the launcher shown. Your game, saves and settings live outside the app and are not touched.

@@ -64,6 +64,11 @@ target_include_directories(osl_keys PUBLIC src)
 target_link_libraries(osl_keys PUBLIC SDL3::SDL3)
 target_compile_options(osl_keys PRIVATE -Wall -Wextra -Werror)
 
+# macOS: starts the launcher again after the game ends the process (a stub elsewhere).
+add_library(osl_relaunch STATIC src/osl_relaunch.c)
+target_include_directories(osl_relaunch PUBLIC src)
+target_compile_options(osl_relaunch PRIVATE -Wall -Wextra -Werror)
+
 # The translated game as a library built on the player's Mac (launcher/game_build.cpp) instead of shards linked in:
 # the distributable build carries no code translated from the game (odd/tasks/on-device-build.md). arm64 macOS only.
 option(OSL_GAME_DYLIB "Load the translated game from a library built on the player's Mac" OFF)
@@ -145,7 +150,7 @@ if (WIN32)
     # The PS4 user range (64 GiB - 1 TiB) must stay free of host allocations: no high-entropy ASLR.
     # The guest main thread runs on the process stack: 16 MiB, committed (guest code has no stack probes).
     target_link_options(odin_sphere_leifthrasir PRIVATE -Wl,--disable-high-entropy-va "SHELL:-Xlinker --stack -Xlinker 16777216,16777216")
-    target_link_libraries(odin_sphere_leifthrasir PRIVATE osl_launcher oslgpu SDL3::SDL3 Freetype::Freetype onecore bcrypt ws2_32 -pthread)
+    target_link_libraries(odin_sphere_leifthrasir PRIVATE osl_launcher osl_relaunch oslgpu SDL3::SDL3 Freetype::Freetype onecore bcrypt ws2_32 -pthread)
 else()
     # -rdynamic: fault reports name host symbols (dladdr). ld64 has no -rdynamic; on Darwin the
     # static symbol table already feeds dladdr, and -export_dynamic forces the dynamic export too.
@@ -154,7 +159,7 @@ else()
     else()
         target_link_options(odin_sphere_leifthrasir PRIVATE -rdynamic)
     endif()
-    target_link_libraries(odin_sphere_leifthrasir PRIVATE osl_launcher oslgpu SDL3::SDL3 Freetype::Freetype Threads::Threads ${CMAKE_DL_LIBS} m)
+    target_link_libraries(odin_sphere_leifthrasir PRIVATE osl_launcher osl_relaunch oslgpu SDL3::SDL3 Freetype::Freetype Threads::Threads ${CMAKE_DL_LIBS} m)
 endif()
 
 # The loader <-> static-recompiler bridge and the recompiled eboot shards, only where the recomp
@@ -221,7 +226,7 @@ set_target_properties(osl-tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED
 target_include_directories(osl-tests PRIVATE src launcher gpu/shim)
 target_compile_definitions(osl-tests PRIVATE OSL_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_compile_options(osl-tests PRIVATE -Wall -Wextra -Werror)
-target_link_libraries(osl-tests PRIVATE osl_launcher_core SDL3::SDL3)
+target_link_libraries(osl-tests PRIVATE osl_launcher_core osl_relaunch SDL3::SDL3)
 
 # Focused tests of the run log's retention on the open log file (tools\test.ps1); not part of the default build.
 add_executable(osl-log-tests EXCLUDE_FROM_ALL tests/log_tests.c ${OSL_TEST_LOG_SOURCES})
