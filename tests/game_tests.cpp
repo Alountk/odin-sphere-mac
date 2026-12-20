@@ -22,6 +22,7 @@
 #include <thread>
 #include <unistd.h>
 #include "osl_relaunch.h"
+#include "resolution_sites.h"
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -834,6 +835,81 @@ void TestWindowTitle() {
     const std::string window = ReadFile(root / "gpu" / "shim" / "window.cpp");
     CHECK(window.find(".show_resolution = settings.show_resolution_title") != std::string::npos);
     CHECK(window.find("if (title != title_shown)") != std::string::npos);
+}
+
+// A site's instruction as the translated game runs it: every site of every build is one of the forms the host can do,
+// and doing it leaves the registers or the stack variable the image patch would have left in the instruction.
+void TestResolutionSiteExecution() {
+    const OslResolution target = osl_render_target(&osl_resolutions[5], &osl_aspect_ratios[2]);
+    for (const GameBuild& build : SupportedBuilds()) {
+        for (const OslResolutionSite& site : build.resolution_sites) {
+            OslSiteWrite write;
+            CHECK(osl_site_prepare(&site, &target, &write));
+        }
+    }
+    uint64_t registers[16];
+    const auto fresh = [&] { for (uint64_t& value : registers) value = 0xffffffffffffffffull; };
+    unsigned char stack[0x200] = {};
+    OslSiteWrite write;
+
+    const OslResolutionSite width_in_esi = {0x1000, 1, {0xbe}, 1920, 0, 0, 0, 0};
+    fresh();
+    CHECK(osl_site_prepare(&width_in_esi, &target, &write) && write.kind == OSL_SITE_REGISTER32 && write.reg == 6);
+    osl_site_execute(&write, registers);
+    CHECK(registers[6] == static_cast<uint64_t>(target.width)); // the upper half is cleared
+    CHECK(registers[2] == 0xffffffffffffffffull);
+
+    const OslResolutionSite height_in_r8d = {0x1000, 2, {0x41, 0xb8}, 1080, 1, 0, 0, 0};
+    fresh();
+    CHECK(osl_site_prepare(&height_in_r8d, &target, &write) && write.kind == OSL_SITE_REGISTER32 && write.reg == 8);
+    osl_site_execute(&write, registers);
+    CHECK(registers[8] == static_cast<uint64_t>(target.height));
+
+    const OslResolutionSite floats_in_rax = {0x1000, 2, {0x48, 0xb8}, 0x44f00000, 0, 0x44870000, 1, 0};
+    fresh();
+    CHECK(osl_site_prepare(&floats_in_rax, &target, &write) && write.kind == OSL_SITE_REGISTER64 && write.reg == 0);
+    osl_site_execute(&write, registers);
+    const float width_float = static_cast<float>(target.width), height_float = static_cast<float>(target.height);
+    uint32_t low = 0, high = 0;
+    std::memcpy(&low, &width_float, 4);
+    std::memcpy(&high, &height_float, 4);
+    CHECK(registers[0] == (static_cast<uint64_t>(high) << 32 | low));
+
+    const OslResolutionSite budget = {0x1000, 7, {0xc7, 0x84, 0x24, 0xf8, 0x00, 0x00, 0x00}, 0x4000000, 0, 0, 0, 1};
+    fresh();
+    registers[OSL_RSP] = reinterpret_cast<uint64_t>(stack) + 0x10;
+    CHECK(osl_site_prepare(&budget, &target, &write) && write.kind == OSL_SITE_STACK32 && write.displacement == 0xf8);
+    osl_site_execute(&write, registers);
+    uint32_t stored = 0;
+    std::memcpy(&stored, stack + 0x10 + 0xf8, 4);
+    CHECK(stored == osl_scaled_budget(0x4000000, &target));
+    CHECK(stack[0x10 + 0xf7] == 0 && stack[0x10 + 0xfc] == 0); // nothing around it
+
+    const OslResolutionSite unknown = {0x1000, 2, {0x0f, 0xb8}, 1920, 0, 0, 0, 0};
+    CHECK(!osl_site_prepare(&unknown, &target, &write));
+}
+
+// The site list the translator gets: one skip line per resolution site, with the instruction's own bytes.
+void TestResolutionSiteList() {
+    const OslResolutionSite sites[] = {
+        {0x6ad688, 1, {0xbe}, 1920, 0, 0, 0, 0},
+        {0x6ae2a5, 2, {0x41, 0xb8}, 1080, 1, 0, 0, 0},
+        {0x6b5362, 2, {0x48, 0xb8}, 0x44f00000, 0, 0x44870000, 1, 0},
+        {0x6acb67, 7, {0xc7, 0x84, 0x24, 0xf8, 0x00, 0x00, 0x00}, 0x4000000, 0, 0, 0, 1},
+    };
+    CHECK(osl::ResolutionSiteList(sites) ==
+          "site 6ad688 be80070000 skip\n"
+          "site 6ae2a5 41b838040000 skip\n"
+          "site 6b5362 48b80000f04400008744 skip\n"
+          "site 6acb67 c78424f800000000000004 skip\n");
+    CHECK(osl::ResolutionSiteList({}).empty());
+    for (const GameBuild& build : SupportedBuilds()) {
+        const std::string list = osl::ResolutionSiteList(build.resolution_sites);
+        size_t lines = 0;
+        for (const char c : list) lines += c == '\n';
+        CHECK(lines == build.resolution_sites.size());
+        CHECK(list.empty() || list.starts_with("site "));
+    }
 }
 
 // The Resolution counter setting: off by default, saved by the launcher, read by the game, drawn under the frame counter.
@@ -6481,6 +6557,8 @@ int main(int argc, char** argv) {
     TestPadCapture();
     TestPadWiring();
     TestResolutionCounter();
+    TestResolutionSiteList();
+    TestResolutionSiteExecution();
 #ifdef __APPLE__
     TestRelaunchAfterGame();
 #endif

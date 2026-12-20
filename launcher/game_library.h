@@ -19,10 +19,12 @@ struct GameLibraryInputs {
     std::filesystem::path cache_root;   // <data>/translated
     GameToolchain toolchain;
     std::string compiler_version;       // GameToolchainVersion(toolchain)
+    std::string eboot_patches;          // the patch list the eboot is translated with (ResolutionSiteListOfImageDir)
 };
 
-// eboot (8 shards), libc (4) and Fios2 (4) from the prepared game folder.
-std::vector<GameModule> GameLibraryModules(const std::filesystem::path& app0);
+// eboot (8 shards), libc (4) and Fios2 (4) from the prepared game folder; the eboot is translated with `eboot_patches`
+// (empty for none), and the list is part of the library key, so every caller states it.
+std::vector<GameModule> GameLibraryModules(const std::filesystem::path& app0, const std::string& eboot_patches);
 
 // Hex SHA-256 of everything the library depends on; empty when one of the files cannot be read.
 std::string GameLibraryKey(const GameLibraryInputs& inputs);

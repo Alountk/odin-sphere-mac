@@ -69,6 +69,25 @@ uint32_t osl_scaled_budget(uint32_t native_bytes, const OslResolution *target);
 int osl_apply_resolution(unsigned char *image, uint64_t image_size, const OslResolutionSite *sites, size_t count,
                          const OslResolution *resolution, char *error, size_t error_size);
 
+/* The translated game does not read its image, so a site is not patched there: the translator leaves a hook at the
+ * instruction (resolution_sites.h) and the host does what the instruction would have done, with this resolution. */
+typedef enum { OSL_SITE_REGISTER32 = 1, OSL_SITE_REGISTER64, OSL_SITE_STACK32 } OslSiteKind;
+enum { OSL_RSP = 4 }; /* the guest register numbers are the x86-64 ones */
+
+typedef struct {
+    OslSiteKind kind;
+    int reg;               /* the register written, for the register kinds */
+    int32_t displacement;  /* from rsp, for OSL_SITE_STACK32 */
+    uint32_t words[2];     /* the value: one word, or low and high for OSL_SITE_REGISTER64 */
+} OslSiteWrite;
+
+/* What the site's instruction does with `resolution`. 0 when the instruction is not one of the forms the game has
+ * at its resolution sites (mov r32/r8d..r15d, imm32; movabs r64, imm64; mov dword [rsp+disp32], imm32). */
+int osl_site_prepare(const OslResolutionSite *site, const OslResolution *resolution, OslSiteWrite *write);
+
+/* Does it on the guest registers: a register is set (a 32-bit write clears the upper half), the stack variable is stored. */
+void osl_site_execute(const OslSiteWrite *write, uint64_t registers[16]);
+
 #ifdef __cplusplus
 }
 #endif

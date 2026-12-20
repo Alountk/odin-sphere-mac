@@ -6,6 +6,7 @@
 #include <cstring>
 #include <string_view>
 #include <fstream>
+#include <span>
 #include <system_error>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include "lzcnt_compat.h"
 #include "game_install.h"
 #include "osl_launcher.h"
+#include "resolution_sites.h"
 #include "utf8.h"
 
 namespace osl {
@@ -589,6 +591,15 @@ const GameBuild* BuildOfImageDir(const char* image_dir) {
         return nullptr;
     }
     return BuildOfImageReport(report, SupportedBuilds());
+}
+
+std::string ResolutionSiteListOfImageDir(const std::filesystem::path& image_dir) {
+    const std::string dir = image_dir.string();
+    OslGameBuild build{};
+    if (dir.empty() || !osl_game_build(dir.c_str(), &build) || !build.resolution_sites) {
+        return {};
+    }
+    return ResolutionSiteList(std::span<const OslResolutionSite>(build.resolution_sites, build.resolution_site_count));
 }
 
 } // namespace osl

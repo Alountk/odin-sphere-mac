@@ -47,6 +47,7 @@ struct GameModule {
     std::string name;            // "eboot", "libc" or "fios2": the shards are <name>_NNN.cpp
     std::filesystem::path file;  // the module in the player's game folder
     int shards = 1;
+    std::string patches;         // a dcp_recompile patch list (--patches); empty for none
 };
 
 struct GameBuildJob {

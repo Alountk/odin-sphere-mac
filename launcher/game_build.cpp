@@ -5,6 +5,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstring>
+#include <fstream>
 #include <mutex>
 #include <poll.h>
 #include <spawn.h>
@@ -202,9 +203,18 @@ GameBuildResult BuildGameLibrary(const GameBuildJob& job, const GameBuildHooks& 
         }
         const fs::path out = partial / module.name;
         fs::create_directories(out, ec);
-        const ProcessResult run = RunProcess({job.translator.string(), module.file.string(), out.string(), "--name", module.name,
-                                              "--shards", std::to_string(module.shards)},
-                                             cancelled);
+        std::vector<std::string> command = {job.translator.string(), module.file.string(), out.string(), "--name", module.name,
+                                            "--shards", std::to_string(module.shards)};
+        if (!module.patches.empty()) {
+            const fs::path list = partial / (module.name + ".patches");
+            std::ofstream file(list, std::ios::binary | std::ios::trunc);
+            file << module.patches;
+            if (!file.flush()) {
+                return fail(GameBuildStatus::kWriteFailed, "cannot write " + list.string());
+            }
+            command.insert(command.end(), {"--patches", list.string()});
+        }
+        const ProcessResult run = RunProcess(command, cancelled);
         if (run.exit_code == -2) {
             return fail(GameBuildStatus::kCancelled, "");
         }

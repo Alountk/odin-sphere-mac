@@ -5,7 +5,10 @@
 #ifndef OSL_RECOMP_HOST_H
 #define OSL_RECOMP_HOST_H
 
+#include <stddef.h>
 #include <stdint.h>
+
+#include "osl_resolution.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -19,6 +22,13 @@ void recomp_set_game_library(const char *path);
 /* Idempotent. Registers the recompiled eboot entry table (when one is linked in), the
  * image bounds for foreign-call diagnostics and the generic host-service handler. */
 void recomp_prepare(void *image, uint64_t size);
+
+/* Gives the translated eboot the render resolution: at each site the game holds a size, the generated code skips the
+ * instruction and the host does what it would have done with `resolution` (osl_site_execute). Call after recomp_prepare.
+ * Returns 0 and a message in `error`, with no hook installed, when a site is not one the host can do or the translated
+ * game has no hook there (a library built before the site list). Without a call the game keeps its native size. */
+int recomp_apply_resolution(const OslResolutionSite *sites, size_t count, const OslResolution *resolution, char *error,
+                            size_t error_size);
 
 /* Registers the recompiled code of linked module `index` (link order: 0 = libc.prx, 1 = libSceFios2.prx)
  * mapped at `base` (`size` bytes). Modules without a recompiled artifact are reported and left unregistered. */

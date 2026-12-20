@@ -60,9 +60,10 @@ void MakeTranslator(const fs::path& script, bool fail) {
     WriteText(script,
               "#!/bin/sh\n"
               "echo run >> \"$(dirname \"$0\")/runs.txt\"\n"
+              "echo \"$@\" >> \"$(dirname \"$0\")/args.txt\"\n"
               "out=\"$2\"; name=\"\"; shards=1\n"
               "shift 2\n"
-              "while [ $# -gt 0 ]; do case \"$1\" in --name) name=\"$2\"; shift;; --shards) shards=\"$2\"; shift;; esac; shift; done\n" +
+              "while [ $# -gt 0 ]; do case \"$1\" in --name) name=\"$2\"; shift;; --shards) shards=\"$2\"; shift;; --patches) cp \"$2\" \"$(dirname \"$0\")/patches-seen.txt\"; shift;; esac; shift; done\n" +
                   std::string(fail ? "echo translator exploded >&2; exit 1\n" : "") +
               "i=0\n"
               "while [ $i -lt \"$shards\" ]; do\n"
@@ -130,6 +131,34 @@ void TestKey() {
     fs::remove(f.inputs.app0 / "sce_module" / "libc.prx");
     CHECK(GameLibraryKey(f.inputs).empty());
     CHECK(CheckGameLibrary(f.inputs).state == GameLibraryState::kUnreadable);
+}
+
+// The eboot is translated with the site list of the resolution sites, and the list is part of the library's key.
+void TestEbootPatches() {
+    Fixture f("game-library-patches");
+    const std::string plain = GameLibraryKey(f.inputs);
+    f.inputs.eboot_patches = "site 6ad688 be80070000 skip\n";
+    const std::string patched = GameLibraryKey(f.inputs);
+    CHECK(patched.size() == 64 && patched != plain);
+    f.inputs.eboot_patches = "site 6ad688 be80070000 skip\nsite 6ad68d ba38040000 skip\n";
+    CHECK(GameLibraryKey(f.inputs) != patched);
+
+    f.inputs.eboot_patches = "site 6ad688 be80070000 skip\n";
+    CHECK(EnsureGameLibrary(f.inputs).ok());
+    CHECK(f.TranslatorRuns() == 3);
+    CHECK(ReadText(f.dir / "tools" / "patches-seen.txt") == f.inputs.eboot_patches);
+    size_t with_patches = 0;
+    std::ifstream args(f.dir / "tools" / "args.txt");
+    for (std::string line; std::getline(args, line);) {
+        const bool eboot = line.find("--name eboot") != std::string::npos;
+        const bool listed = line.find("--patches ") != std::string::npos;
+        CHECK(eboot == listed); // only the eboot has a list
+        with_patches += listed;
+    }
+    CHECK(with_patches == 1);
+    CHECK(CheckGameLibrary(f.inputs).state == GameLibraryState::kReady);
+    f.inputs.eboot_patches.clear();
+    CHECK(CheckGameLibrary(f.inputs).state == GameLibraryState::kMissing); // another list is another library
 }
 
 void TestBuildsOnceThenUsesTheCache() {
@@ -268,6 +297,7 @@ void TestToolsAndMessages() {
 int main() {
     TestToolsAndMessages();
     TestKey();
+    TestEbootPatches();
     TestBuildsOnceThenUsesTheCache();
     TestDamagedLibraryIsRebuilt();
     TestChangedInputsRebuildAndCleanUp();

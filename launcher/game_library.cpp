@@ -91,8 +91,8 @@ uint64_t HostMemoryBytes() {
 
 } // namespace
 
-std::vector<GameModule> GameLibraryModules(const fs::path& app0) {
-    return {{"eboot", app0 / "eboot.bin", 8},
+std::vector<GameModule> GameLibraryModules(const fs::path& app0, const std::string& eboot_patches) {
+    return {{"eboot", app0 / "eboot.bin", 8, eboot_patches},
             {"libc", app0 / "sce_module" / "libc.prx", 4},
             {"fios2", app0 / "sce_module" / "libSceFios2.prx", 4}};
 }
@@ -107,8 +107,11 @@ std::string GameLibraryKey(const GameLibraryInputs& inputs) {
         add(label + " " + hash + "\n");
     };
     add(std::string(kKeyVersion) + "\n" + GameBuildRecipe() + "\n" + inputs.compiler_version + "\n");
-    for (const GameModule& module : GameLibraryModules(inputs.app0)) {
+    for (const GameModule& module : GameLibraryModules(inputs.app0, inputs.eboot_patches)) {
         add_file(module.name + " " + std::to_string(module.shards), module.file);
+        if (!module.patches.empty()) {
+            add("patches " + module.name + "\n" + module.patches);
+        }
     }
     add_file("translator", inputs.translator);
     std::vector<fs::path> headers;
@@ -209,7 +212,7 @@ GameBuildResult EnsureGameLibrary(const GameLibraryInputs& inputs, const GameBui
     job.translator = inputs.translator;
     job.runtime_dir = inputs.runtime_dir;
     job.toolchain = inputs.toolchain;
-    job.modules = GameLibraryModules(inputs.app0);
+    job.modules = GameLibraryModules(inputs.app0, inputs.eboot_patches);
     job.out_dir = dir;
     job.jobs = ChooseCompileJobs(static_cast<int>(std::thread::hardware_concurrency()), HostMemoryBytes());
     std::error_code ec;

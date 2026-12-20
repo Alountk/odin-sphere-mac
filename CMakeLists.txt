@@ -165,7 +165,7 @@ endif()
 # The loader <-> static-recompiler bridge and the recompiled eboot shards, only where the recomp
 # runtime is built (arm64). The x86_64 differential build links neither (T10.c).
 if (TARGET dcp_rt)
-    target_sources(odin_sphere_leifthrasir PRIVATE src/recomp_host.cpp ${OSL_RECOMP_SHARDS}
+    target_sources(odin_sphere_leifthrasir PRIVATE src/recomp_host.cpp src/recomp_resolution.cpp ${OSL_RECOMP_SHARDS}
                    ${OSL_RECOMP_LIBC_SHARDS} ${OSL_RECOMP_FIOS2_SHARDS})
     if (OSL_RECOMP_LIBC_COUNT GREATER 0)
         target_compile_definitions(odin_sphere_leifthrasir PRIVATE OSL_RECOMP_LIBC=1)
@@ -174,6 +174,13 @@ if (TARGET dcp_rt)
         target_compile_definitions(odin_sphere_leifthrasir PRIVATE OSL_RECOMP_FIOS2=1)
     endif()
     target_link_libraries(odin_sphere_leifthrasir PRIVATE dcp_rt)
+    # The hooks that give the translated game its render resolution, against the runtime alone.
+    add_executable(osl-resolution-hook-tests EXCLUDE_FROM_ALL tests/resolution_hook_tests.cpp src/recomp_resolution.cpp
+                   launcher/resolution.c)
+    set_target_properties(osl-resolution-hook-tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    target_include_directories(osl-resolution-hook-tests PRIVATE src launcher)
+    target_compile_options(osl-resolution-hook-tests PRIVATE -Wall -Wextra -Werror)
+    target_link_libraries(osl-resolution-hook-tests PRIVATE dcp_rt)
     if (OSL_GAME_DYLIB)
         # The library calls the runtime by name, and nothing in the executable references all of it: keep all of
         # dcp_rt and export it (the library binds to the executable's symbols when it is loaded).
