@@ -7,8 +7,8 @@ Each one says what was seen and how sure we are.
 
 - F1 The launcher does not come back when the game closes. Cause (read in code, not tested): on macOS the game runs inside the launcher process (`StartGameLibrary`, `launcher/launcher.cpp`), so the process ends with the game.
 - F2 Render resolution has no effect. Seen: log says `render target 3840x2160 (4K)` but `VideoOut source 1920x1080`. Likely cause (not proven): `osl_apply_resolution` rewrites x86 code in the loaded image (`src/loader.c`), which the translated arm64 code never runs.
-- F3 Anisotropic filtering 16x: the log says `texture filtering 16x`. Whether it shows on screen is not checked.
-- F4 In borderless fullscreen there is no title bar, so FPS and resolution in the title are not visible. `show_fps` may draw an overlay: not checked.
+- F3 Anisotropic filtering 16x: applied (log says `texture filtering 16x`), no visible difference in screenshots: the game is 2D. Nothing to fix.
+- F4 In borderless fullscreen there is no title bar, so the resolution in the title is not visible. `show_fps` draws an in-game FPS counter (F2 toggles it), confirmed in screenshots. A resolution indicator in fullscreen is missing: part of v0.5.0.
 - F5 The window does not ask for high pixel density: on the 5120x2880 display the swapchain is 2560x1440 (`gpu/shim/window.cpp`, no high pixel density property). Deduced from code and log, not tested.
 - F6 "Import key file" (trophies) always answers that zenity or kdialog is missing (`launcher/trophy_page.cpp` checks Linux tools). Entering the key by hand works.
 - F7 Fixed text "Automatic: Xbox controllers work without setup." (`launcher/launcher.cpp`).
@@ -28,7 +28,7 @@ Works: language (launcher has only English and Portuguese (Brazil)), VSync and f
 
 ## Tasks
 - T1 v0.3.6 text and label fixes: F6 F7 F8 F9 F10 done and checked on screen by the user (F6: the file chooser opens, importing a real key file not tried; F9 F10: replaced by an "Open a new issue" button that prefills GitHub). F3 and F4 not done
-- T2 v0.4.0 launcher return + pixel density: pending
+- T2 v0.4.0: F1 launcher returns after the game: done and checked by the user (a watcher shell relaunches the app, src/osl_relaunch.c); F5 pixel density: pending
 - T3 v0.5.0 prove and fix patches on translated code: pending
 
 ## Log

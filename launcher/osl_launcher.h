@@ -187,6 +187,9 @@ typedef enum { OSL_LAUNCHER_PLAY = 0, OSL_LAUNCHER_QUIT = 1, OSL_LAUNCHER_BLOCKE
  * explains in a window of its own and returns OSL_LAUNCHER_BLOCKED. */
 OslLauncherResult osl_launcher_run(const OslLauncherConfig *config);
 
+/* 1 when the last osl_launcher_run opened its window and the player pressed Play there; 0 when it was skipped or quit. */
+int osl_launcher_played_from_window(void);
+
 #ifdef __cplusplus
 }
 #endif

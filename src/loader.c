@@ -12,6 +12,7 @@
 #include "osl_cheats.h"
 #include "runtime_cheats.h"
 #include "osl_launcher.h"
+#include "osl_relaunch.h"
 #include "osl_resolution.h"
 #include "osl_version.h"
 #include "runtime_log.h"
@@ -43,6 +44,8 @@
 #include <sys/ucontext.h> /* types only; Darwin's <ucontext.h> demands _XOPEN_SOURCE */
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
+#include <mach-o/dyld.h>
+#include <limits.h>
 #include <pthread.h>
 #else
 #include <ucontext.h>
@@ -1001,6 +1004,14 @@ int main(int argc, char **argv) {
         struct { const OslLauncherConfig *config; OslLauncherResult result; } launch={&launcher,OSL_LAUNCHER_QUIT};
         osl_main_thread_call(run_launcher_job,&launch);
         OslLauncherResult launched=launch.result;
+        if (launched==OSL_LAUNCHER_PLAY && osl_launcher_played_from_window()) {
+            /* The game ends this process: start the launcher again when it is gone. */
+            char executable[4096];
+            uint32_t executable_size=sizeof(executable);
+            char resolved[PATH_MAX];
+            if (!_NSGetExecutablePath(executable,&executable_size) && realpath(executable,resolved))
+                osl_relaunch_when_done((int)getpid(),resolved,argc,argv,settings_file);
+        }
 #else
         OslLauncherResult launched=osl_launcher_run(&launcher);
 #endif

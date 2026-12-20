@@ -17,6 +17,11 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
+#include "osl_relaunch.h"
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -6345,6 +6350,73 @@ void TestGameDirPathResolution() {
     CHECK(PathFromUtf8(reset.app0).parent_path().parent_path() != custom_game);
 }
 
+#ifdef __APPLE__
+// The launcher comes back after the game: a watcher waits for the game's process and starts the app again.
+void TestRelaunchAfterGame() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("osl-relaunch-" + std::to_string(getpid()));
+    fs::create_directories(dir / "my app");
+    const fs::path app = dir / "my app" / "fake app.sh";
+    const fs::path out = dir / "out.txt";
+    const fs::path ini = dir / "osl.ini";
+    {
+        std::ofstream script(app);
+        script << "#!/bin/sh\nprintf '%s|' \"$@\" > \"" << out.string() << "\"\n";
+    }
+    fs::permissions(app, fs::perms::owner_all);
+    const auto start_game = [](const char* seconds) {
+        pid_t pid = 0;
+        char sleep_name[] = "sleep";
+        char seconds_arg[16];
+        std::snprintf(seconds_arg, sizeof(seconds_arg), "%s", seconds);
+        char* argv[] = {sleep_name, seconds_arg, nullptr};
+        extern char** environ;
+        posix_spawnp(&pid, "sleep", nullptr, nullptr, argv, environ);
+        return pid;
+    };
+    const auto wait_for = [&](const fs::path& file, int milliseconds) {
+        for (int waited = 0; waited < milliseconds; waited += 50) {
+            if (fs::exists(file)) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        return fs::exists(file);
+    };
+    const auto text_of = [](const fs::path& file) {
+        std::ifstream in(file);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    char arg0[] = "app", arg1[] = "--user", arg2[] = "my data", arg3[] = "--osl-skip-launcher", arg4[] = "--launcher";
+    char* argv[] = {arg0, arg1, arg2, arg3, arg4, nullptr};
+
+    // It waits for the game, then starts the app with the same arguments and --launcher once.
+    std::ofstream(ini) << "show_launcher = on\n";
+    pid_t game = start_game("1");
+    CHECK(osl_relaunch_when_done(game, app.c_str(), 5, argv, ini.c_str()) == 1);
+    CHECK(!fs::exists(out)); // the game is still running
+    waitpid(game, nullptr, 0); // a finished process stays visible until its parent collects it, as launchd does for the game
+    CHECK(wait_for(out, 6000));
+    CHECK(text_of(out) == "--user|my data|--launcher|");
+
+    // A player who turned "Show this launcher" off does not get it back.
+    fs::remove(out);
+    std::ofstream(ini) << "show_launcher = off\n";
+    game = start_game("1");
+    CHECK(osl_relaunch_when_done(game, app.c_str(), 5, argv, ini.c_str()) == 1);
+    waitpid(game, nullptr, 0);
+    CHECK(!wait_for(out, 2500));
+
+    // OSL_NO_RELAUNCH, a missing program and a bad pid start nothing.
+    std::ofstream(ini) << "show_launcher = on\n";
+    setenv("OSL_NO_RELAUNCH", "1", 1);
+    CHECK(osl_relaunch_when_done(getpid(), app.c_str(), 5, argv, ini.c_str()) == 0);
+    unsetenv("OSL_NO_RELAUNCH");
+    CHECK(osl_relaunch_when_done(getpid(), "", 5, argv, ini.c_str()) == 0);
+    CHECK(osl_relaunch_when_done(0, app.c_str(), 5, argv, ini.c_str()) == 0);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+#endif
+
 int main(int argc, char** argv) {
     if (argc >= 3 && std::strcmp(argv[1], "--title-art") == 0) {
         return RunTitleArtReport(argv[2]);
@@ -6372,6 +6444,9 @@ int main(int argc, char** argv) {
     TestPadSettings();
     TestPadCapture();
     TestPadWiring();
+#ifdef __APPLE__
+    TestRelaunchAfterGame();
+#endif
     TestPresentation();
     TestRenderer();
     TestWindowTitle();
