@@ -51,7 +51,8 @@ std::string lift_declarations(const std::set<uint64_t>& functions, const std::st
 // lift_prelude() and lift_declarations() in one translation unit.
 // It also defines the slot of every hooked function and registers it with register_hook_slot (module name, image offset).
 std::string lift_function_table(const std::set<uint64_t>& functions, const std::string& module = "", const std::set<uint64_t>& hooks = {},
-                                const PatchMap& patches = {}, const SiteMap& sites = {});
+                                const PatchMap& patches = {}, const SiteMap& sites = {},
+                                const std::map<uint64_t, uint64_t>& patch_aliases = {});
 
 std::string function_name(uint64_t start, const std::string& module = "");  // "f_<hex>" or "f_<module>_<hex>"
 

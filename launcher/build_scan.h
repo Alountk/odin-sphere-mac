@@ -91,6 +91,12 @@ LinkedImage LinkExecutable(std::span<const uint8_t> eboot, std::span<const std::
 // when it cannot be read.
 ScanResult ScanGameFolder(const std::filesystem::path& app0);
 
+// The lines of a dcp_recompile patch list for the Refined cheats, found in the plaintext eboot file: a `bytes` line for each
+// cheat that only swaps bytes inside one instruction (osl_cheat_patches) and a `site` line for Infinite Health (skip the
+// instruction) and the Experience Multiplier (no jump) (osl_cheat_hook_sites). Empty when the file cannot be mapped or no
+// cheat is found. Offsets are the image offsets the translator uses for the same file.
+std::string CheatPatchList(const std::filesystem::path& eboot);
+
 // The resolution sites at `offsets`: the instructions of the first template build that has resolution sites, moved.
 // Empty when the offsets do not match that template's site count.
 std::vector<OslResolutionSite> ResolutionSitesAt(std::span<const GameBuild> templates,

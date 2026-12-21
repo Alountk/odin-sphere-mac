@@ -1122,6 +1122,44 @@ const char* FeatureStateName(FeatureState state) {
     return "?";
 }
 
+std::string CheatPatchList(const std::filesystem::path& eboot) {
+    MappedExecutable mapped;
+    if (!MapExecutable(eboot, mapped).empty()) {
+        return {};
+    }
+    std::vector<OslCodeRange> ranges;
+    for (const Range& r : ExecutableRanges(mapped, mapped.image.size())) {
+        ranges.push_back({r.begin, r.end});
+    }
+    OslCheatPatch patches[OSL_CHEAT_COUNT * OSL_CHEAT_MAX_SITES];
+    const size_t count = osl_cheat_patches(mapped.image.data(), mapped.image.size(), ranges.data(), ranges.size(), patches,
+                                           std::size(patches), nullptr);
+    const auto hex = [](const unsigned char* bytes, size_t size) {
+        std::string text;
+        char two[3];
+        for (size_t i = 0; i < size; ++i) {
+            std::snprintf(two, sizeof(two), "%02x", bytes[i]);
+            text += two;
+        }
+        return text;
+    };
+    std::string list;
+    for (size_t i = 0; i < count; ++i) {
+        const OslCheatPatch& p = patches[i];
+        list += Fmt("bytes %llx %llx ", static_cast<unsigned long long>(p.region), static_cast<unsigned long long>(p.at)) +
+                hex(p.expected, p.size) + " " + hex(p.replacement, p.size) + "\n";
+    }
+    OslCheatHookSite hooks[2];
+    const size_t hook_count = osl_cheat_hook_sites(mapped.image.data(), mapped.image.size(), ranges.data(), ranges.size(), hooks,
+                                                   std::size(hooks), nullptr, nullptr);
+    for (size_t i = 0; i < hook_count; ++i) {
+        const OslCheatHookSite& h = hooks[i];
+        list += Fmt("site %llx ", static_cast<unsigned long long>(h.at)) + hex(h.expected, h.size) +
+                (h.kind == OSL_HOST_HOOK_HEALTH ? " skip\n" : " -\n");
+    }
+    return list;
+}
+
 ScanResult ScanExecutable(const MappedExecutable& image, uint64_t eboot_size, std::span<const GameBuild> templates) {
     ScanResult result;
     Scan scan{image, eboot_size, ExecutableRanges(image, eboot_size), result, {}, 0};

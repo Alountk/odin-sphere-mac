@@ -531,6 +531,14 @@ static void apply_title_menu_exit(const char *app0, const char *image_dir, unsig
     puts("Title menu Exit Game: installed");
 }
 /* Only the eboot's own code is searched: the bundled modules are linked after it. */
+#if defined(__aarch64__)
+/* What the translated game's cheat hooks need once the translated library has registered its slots. */
+static OslCheatHookSite translated_hook_sites[2];
+static size_t translated_hook_count;
+static unsigned translated_covered;
+static int translated_experience;
+static volatile uint8_t *translated_cheat_flags;
+#endif
 static unsigned install_cheats(const char *settings_file, int known_build, const Segment *segments, uint64_t count,
                                uint64_t size, unsigned char *stubs, unsigned char *flags) {
     const unsigned saved = osl_cheats_enabled(settings_file);
@@ -558,6 +566,31 @@ static unsigned install_cheats(const char *settings_file, int known_build, const
             const uint64_t end = segments[i].address + segments[i].size;
             ranges[range_count++] = (OslCodeRange){segments[i].address, end < eboot_end ? end : eboot_end};
         }
+#if defined(__aarch64__)
+    /* The translated game never reads the image: no x86 stubs. The cheats whose sites only swap bytes inside one
+       instruction are translator patches, switched by runtime_cheats; the rest are not available here yet. */
+    {
+        static OslCheatPatch patches[OSL_CHEAT_COUNT*OSL_CHEAT_MAX_SITES];
+        unsigned covered=0;
+        const size_t patch_count=osl_cheat_patches(image,size,ranges,range_count,patches,sizeof(patches)/sizeof(*patches),&covered);
+        unsigned hooked_cheats=0;
+        translated_hook_count=osl_cheat_hook_sites(image,size,ranges,range_count,translated_hook_sites,
+                                                   sizeof(translated_hook_sites)/sizeof(*translated_hook_sites),&hooked_cheats,
+                                                   &translated_experience);
+        covered|=hooked_cheats;
+        translated_covered=covered;
+        translated_cheat_flags=flags;
+        runtime_cheats_use_patches(patches,patch_count,recomp_set_patch);
+        runtime_cheats_set_available(covered,flags);
+        for (int c = 0; c < OSL_CHEAT_COUNT; ++c)
+            if (!(covered & osl_cheat_bit((OslCheat)c)))
+                printf("Cheats: %s unavailable in the translated game\n", osl_cheats[c].label);
+        runtime_experience_set_available(translated_experience, experience_flag);
+        if (!translated_experience)
+            printf("Cheats: %s unavailable in the translated game\n", osl_experience_multiplier.label);
+        return 0;
+    }
+#endif
     OslCheatScan scans[OSL_ENGINE_COUNT][OSL_CHEAT_COUNT];
     unsigned hooked[OSL_ENGINE_COUNT];
     const unsigned available = osl_install_cheats_engines(image, size, ranges, range_count, stubs, OSL_CHEAT_STUBS_BYTES, flags,
@@ -1329,6 +1362,17 @@ int main(int argc, char **argv) {
 #if defined(__aarch64__)
     recomp_prepare(image, size);
     for (uint64_t m=0;m<module_count;++m) recomp_register_module((unsigned)m,image+modules[m].base,modules[m].size);
+    if (translated_hook_count) {
+        char hook_error[200];
+        if (!recomp_install_cheat_hooks(translated_hook_sites,translated_hook_count,image,translated_cheat_flags,hook_error,sizeof(hook_error))) {
+            /* The cheats are optional: say so and play without these two. */
+            fprintf(stderr,"%s\n",hook_error);
+            printf("Cheats: Infinite Health and the Experience Multiplier unavailable in the translated game\n");
+            runtime_cheats_set_available(translated_covered&~osl_cheat_bit(OSL_CHEAT_INFINITE_HEALTH),translated_cheat_flags);
+            runtime_experience_set_available(0,translated_cheat_flags+OSL_CHEAT_COUNT);
+        }
+    }
+    runtime_cheats_apply(); /* the cheats' patches exist now: switch them to the saved state */
     /* The translated game never reads the image: the resolution is done by hooks at its sites, not by the patch above. */
     if (render_resolution!=&osl_resolutions[0] || aspect_ratio!=&osl_aspect_ratios[0]) {
         char error[320];

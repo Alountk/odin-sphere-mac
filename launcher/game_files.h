@@ -71,6 +71,10 @@ const GameBuild* BuildOfImageDir(const char* image_dir);
 // resolution_sites.h); empty when the folder is not a supported build or it has none.
 std::string ResolutionSiteListOfImageDir(const std::filesystem::path& image_dir);
 
+// Everything the eboot is translated with besides its code: the resolution sites and the cheat patches of the installed
+// game. Part of the library's key, so a change in it builds a new library.
+std::string TranslationPatchesOf(const GamePaths& paths);
+
 // An integer value of param.sfo: `absent` when the key is missing, nothing when it is not an integer.
 std::optional<uint32_t> SfoInteger(const std::string& sfo, const char* key, uint32_t absent);
 

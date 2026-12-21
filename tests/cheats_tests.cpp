@@ -37,6 +37,7 @@
 #include "osl_skip_intro.h"
 #include "osl_title_menu_exit.h"
 #include "page_icons.h"
+#include "self_image.h"
 #include "runtime_cheats.h"
 #include "settings.h"
 #include "test_support.h"
@@ -945,6 +946,105 @@ void TestLocalBuilds() {
 }
 
 // The overlap check itself: a change inside a signature is caught.
+// Infinite Health in the translated game: the instruction the host hook sits before, and the player accessor's global.
+void TestHealthHookSite() {
+    const Bytes source = HkReferenceImage();
+    const std::vector<OslCodeRange> ranges = {{0, source.size()}};
+    OslCheatHookSite sites[4];
+    unsigned cheats = 0;
+    int experience = 1;
+    CHECK(osl_cheat_hook_sites(source.data(), source.size(), &ranges[0], 1, sites, 4, &cheats, &experience) == 1);
+    CHECK(cheats == osl_cheat_bit(OSL_CHEAT_INFINITE_HEALTH) && experience == 0);  // no award function planted here
+    const OslCheatSite& hp = osl_cheats[OSL_CHEAT_INFINITE_HEALTH].sites[0];
+    const OslCheatScan scan = [&] {
+        OslCheatScan all[OSL_CHEAT_COUNT];
+        osl_cheat_scan(source.data(), source.size(), ranges.data(), ranges.size(), all);
+        return all[OSL_CHEAT_INFINITE_HEALTH];
+    }();
+    CHECK(sites[0].kind == OSL_HOST_HOOK_HEALTH && sites[0].size == 3 && Bytes(sites[0].expected, sites[0].expected + 3) == Hex("45 01 f5"));
+    CHECK(sites[0].at == scan.sites[0].at[0] + static_cast<uint64_t>(hp.region_at) + 8);
+    CHECK(sites[0].player_global != 0 && sites[0].player_global == scan.sites[1].global);
+    CHECK(Bytes(source.begin() + static_cast<std::ptrdiff_t>(sites[0].at), source.begin() + static_cast<std::ptrdiff_t>(sites[0].at + 3)) == Hex("45 01 f5"));
+    // Another instruction there: the cheat is not covered.
+    Bytes other = source;
+    other[sites[0].at] ^= 0xff;
+    CHECK(osl_cheat_hook_sites(other.data(), other.size(), &ranges[0], 1, sites, 4, &cheats, &experience) == 0 && cheats == 0);
+}
+
+// The patches the translated game switches: the six Refined cheats with no code of their own, found by the same scan as
+// the hooks, with the bytes the image has and the bytes the cheat puts there.
+void TestTranslatedPatches() {
+    const Bytes source = HkReferenceImage();
+    const std::vector<OslCodeRange> ranges = {{0, source.size()}};
+    OslCheatPatch patches[16];
+    unsigned covered = 0;
+    const size_t count = osl_cheat_patches(source.data(), source.size(), ranges.data(), ranges.size(), patches, 16, &covered);
+    // P1 to P7 are seven sites (Max Gold Gain has two); Infinite Health has code of its own.
+    CHECK(count == 7);
+    CHECK(covered == (kAll & ~osl_cheat_bit(OSL_CHEAT_INFINITE_HEALTH)));
+    size_t seen = 0;
+    for (const OslCheatInfo& info : osl_cheats) {
+        for (size_t s = 0; s < info.site_count; ++s) {
+            const OslCheatSite& site = info.sites[s];
+            if (site.id[0] != 'P') continue;
+            const Reference& ref = ReferenceOf(site.id);
+            for (size_t i = 0; i < count; ++i) {
+                if (patches[i].at != ref.hk_eboot_offset) continue;
+                ++seen;
+                CHECK(patches[i].cheat == info.cheat);
+                CHECK(Bytes(patches[i].expected, patches[i].expected + patches[i].size) == Hex(ref.original));
+                CHECK(Bytes(patches[i].replacement, patches[i].replacement + patches[i].size) == Hex(ref.patched));
+                CHECK(patches[i].region <= patches[i].at && patches[i].at + patches[i].size <= patches[i].region + site.region_size);
+            }
+        }
+    }
+    CHECK(seen == 7);
+
+    // Nothing is written to the image, and a cheat with a site that is not as expected is left out whole.
+    Bytes broken = source;
+    const uint64_t first_gold = ReferenceOf("P3").hk_eboot_offset;
+    broken[first_gold] ^= 0xff;
+    OslCheatPatch fewer[16];
+    unsigned fewer_covered = 0;
+    const size_t fewer_count = osl_cheat_patches(broken.data(), broken.size(), ranges.data(), ranges.size(), fewer, 16, &fewer_covered);
+    CHECK(!(fewer_covered & osl_cheat_bit(OSL_CHEAT_MAX_GOLD_GAIN)));
+    CHECK(fewer_count == 5 && (fewer_covered & osl_cheat_bit(OSL_CHEAT_INFINITE_PP)));
+    // No room for a cheat's sites: that cheat is skipped, never half given.
+    OslCheatPatch tight[1];
+    unsigned tight_covered = 0;
+    CHECK(osl_cheat_patches(source.data(), source.size(), ranges.data(), ranges.size(), tight, 1, &tight_covered) == 1);
+    CHECK(!(tight_covered & osl_cheat_bit(OSL_CHEAT_MAX_GOLD_GAIN)));
+    // An image without the sites has none.
+    const Bytes noise(0x10000, 0x90);
+    CHECK(osl_cheat_patches(noise.data(), noise.size(), ranges.data(), 1, patches, 16, &covered) == 0 && covered == 0);
+
+    // The launcher's list for the translator, from the executable file: one `bytes` line per patch, region start first.
+    self_image::Segment code;
+    code.vaddr = 0;
+    code.memsz = source.size();
+    code.data = source;
+    const fs::path dir = TempDir("cheats-translated-patches");
+    const fs::path eboot = dir / "eboot.bin";
+    const Bytes self = self_image::MakeSelf({code});
+    {
+        std::ofstream out(eboot, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(self.data()), static_cast<std::streamsize>(self.size()));
+    }
+    const std::string list = CheatPatchList(eboot);
+    size_t lines = 0, sites = 0, at = 0;
+    for (const char c : list) lines += c == '\n';
+    for (; (at = list.find("\nsite ", at)) != std::string::npos; ++at) ++sites;
+    sites += list.rfind("site ", 0) == 0;
+    CHECK(lines == 8 && sites == 1);  // seven `bytes` lines, then Infinite Health's `site` (no award function planted)
+    CHECK(list.find("4501f5 skip\n") != std::string::npos);
+    char first[160];
+    std::snprintf(first, sizeof(first), "bytes %llx %llx %s %s\n", static_cast<unsigned long long>(patches[0].region),
+                  static_cast<unsigned long long>(patches[0].at), "0f4ec3", "909090");
+    CHECK(list.find(first) == 0);  // the cheats come in table order: Max Gold Gain's first site first
+    CHECK(CheatPatchList(dir / "missing.bin").empty());
+    fs::remove_all(dir);
+}
+
 void TestOverlapCheck() {
     OslCheatScan scans[OSL_CHEAT_COUNT];
     Bytes image = HkReferenceImage();
@@ -1802,7 +1902,12 @@ void CheckSnippetsInLocalBuilds(const SnippetImage& all) {
 }
 
 void TestSemantics() {
-    if (!__builtin_cpu_supports("avx")) {
+#if defined(__x86_64__) || defined(_M_X64)
+    const bool can_run = __builtin_cpu_supports("avx");
+#else
+    const bool can_run = false;  // the models are x86 code
+#endif
+    if (!can_run) {
         std::printf("skipped: the semantic models run AVX code, which the game itself needs\n");
         return;
     }
@@ -1870,6 +1975,8 @@ int main() {
     TestPage();
     TestLocator();
     TestHooks();
+    TestTranslatedPatches();
+    TestHealthHookSite();
     TestOverlapCheck();
     TestLocalBuilds();
     TestDiagnostics();

@@ -1,6 +1,7 @@
 #include "runtime_cheats.h"
 
 #include <atomic>
+#include <vector>
 
 #include "osl_cheat_session.h"
 
@@ -12,6 +13,9 @@ std::atomic<volatile uint8_t*> hook_flags{nullptr};
 osl::cheats::SessionExperience experience;
 std::atomic<bool> experience_available{false};
 std::atomic<volatile uint8_t*> experience_flag{nullptr};
+
+std::vector<OslCheatPatch> patches;
+RuntimeCheatPatchSwitch switch_patch = nullptr;
 
 bool Valid(int cheat) {
     return cheat >= 0 && cheat < OSL_CHEAT_COUNT;
@@ -25,6 +29,11 @@ void Publish() {
     volatile uint8_t* flags = hook_flags.load(std::memory_order_acquire);
     for (int c = 0; flags && c < OSL_CHEAT_COUNT; ++c) {
         __atomic_store_n(&flags[c], Enabled(static_cast<OslCheat>(c)) ? 1 : 0, __ATOMIC_RELEASE);
+    }
+    for (const OslCheatPatch& patch : patches) {
+        if (switch_patch) {
+            switch_patch(patch.at, Enabled(patch.cheat) ? 1 : 0);
+        }
     }
 }
 
@@ -42,6 +51,15 @@ void PublishExperience() {
 }
 
 } // namespace
+
+extern "C" void runtime_cheats_use_patches(const OslCheatPatch* list, size_t count, RuntimeCheatPatchSwitch set_patch) {
+    patches.assign(list, list + count);
+    switch_patch = set_patch;
+}
+
+extern "C" void runtime_cheats_apply(void) {
+    Publish();
+}
 
 extern "C" void runtime_cheats_start(unsigned saved_mask) {
     session.Start(saved_mask);

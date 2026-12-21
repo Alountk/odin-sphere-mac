@@ -116,7 +116,7 @@ bool GameLibraryAlreadyBuilt(const OslLauncherConfig& config, const GamePaths& p
     inputs.cache_root = GameLibraryCacheRoot(config, paths);
     inputs.toolchain = *toolchain;
     inputs.compiler_version = GameToolchainVersion(*toolchain);
-    inputs.eboot_patches = ResolutionSiteListOfImageDir(paths.image_dir);
+    inputs.eboot_patches = TranslationPatchesOf(paths);
     const GameLibraryCheck check = CheckGameLibrary(inputs);
     if (check.state != GameLibraryState::kReady) {
         return false;
@@ -1055,7 +1055,7 @@ private:
         GameLibraryInputs base;
         base.app0 = paths_.app0;
         base.cache_root = GameLibraryCacheRoot(config_, paths_);
-        base.eboot_patches = ResolutionSiteListOfImageDir(paths_.image_dir);
+        base.eboot_patches = TranslationPatchesOf(paths_);
         if (tools) {
             base.translator = tools->translator;
             base.runtime_dir = tools->runtime_dir;

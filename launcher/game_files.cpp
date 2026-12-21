@@ -602,6 +602,10 @@ std::string ResolutionSiteListOfImageDir(const std::filesystem::path& image_dir)
     return ResolutionSiteList(std::span<const OslResolutionSite>(build.resolution_sites, build.resolution_site_count));
 }
 
+std::string TranslationPatchesOf(const GamePaths& paths) {
+    return ResolutionSiteListOfImageDir(paths.image_dir) + CheatPatchList(paths.app0 / "eboot.bin");
+}
+
 } // namespace osl
 
 // The supported build a boot image folder was built from, for the loader; 0 when it is not one.
