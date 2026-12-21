@@ -950,6 +950,58 @@ size_t osl_cheat_patches(const unsigned char *image, uint64_t image_size, const 
     return count;
 }
 
+static int bytes_at(const unsigned char *image, uint64_t image_size, uint64_t at, const unsigned char *bytes, size_t size) {
+    return at + size <= image_size && !memcmp(image + at, bytes, size);
+}
+
+size_t osl_cheat_hook_sites(const unsigned char *image, uint64_t image_size, const OslCodeRange *ranges, size_t range_count,
+                            OslCheatHookSite *out, size_t max, unsigned *cheats, int *experience) {
+    static const unsigned char add_hp[] = {0x45, 0x01, 0xf5};      /* add r13d,r14d */
+    static const unsigned char mov_rbx_rdi[] = {0x48, 0x89, 0xfb}; /* mov rbx,rdi */
+    OslCheatScan all[GROUP_COUNT];
+    scan_groups(image, image_size, ranges, range_count, all);
+    size_t count = 0;
+    unsigned mask = 0;
+    int covered_experience = 0;
+
+    const int health = OSL_ENGINE_REFINED * ENGINE_GROUPS + OSL_CHEAT_INFINITE_HEALTH;
+    const SiteGroup health_group = group_of(health);
+    if (all[health].state == OSL_CHEAT_COMPLETE && health_group.site_count == 2 && count < max &&
+        health_group.sites[0].kind == OSL_CHEAT_SITE_HOOK && health_group.sites[1].kind == OSL_CHEAT_SITE_PLAYER_ACCESSOR) {
+        const uint64_t region = all[health].sites[0].at[0] + (uint64_t)health_group.sites[0].region_at;
+        const uint64_t global = all[health].sites[1].global;
+        if (global && bytes_at(image, image_size, region + 8, add_hp, sizeof(add_hp)) && health_group.sites[0].region_size == 11) {
+            OslCheatHookSite *site = &out[count++];
+            memset(site, 0, sizeof(*site));
+            site->kind = OSL_HOST_HOOK_HEALTH;
+            site->at = region + 8;
+            site->size = sizeof(add_hp);
+            memcpy(site->expected, add_hp, sizeof(add_hp));
+            site->player_global = global;
+            mask |= osl_cheat_bit(OSL_CHEAT_INFINITE_HEALTH);
+        }
+    }
+
+    const int award = OSL_ENGINE_REFINED * ENGINE_GROUPS + EXPERIENCE_GROUP;
+    const SiteGroup award_group = group_of(award);
+    if (all[award].state == OSL_CHEAT_COMPLETE && award_group.site_count >= 1 && award_group.sites[0].kind == OSL_CHEAT_SITE_HOOK &&
+        count < max) {
+        const uint64_t region = all[award].sites[0].at[0] + (uint64_t)award_group.sites[0].region_at;
+        if (bytes_at(image, image_size, region, mov_rbx_rdi, sizeof(mov_rbx_rdi)) && award_group.sites[0].region_size == 5) {
+            OslCheatHookSite *site = &out[count++];
+            memset(site, 0, sizeof(*site));
+            site->kind = OSL_HOST_HOOK_EXPERIENCE;
+            site->at = region;
+            site->size = sizeof(mov_rbx_rdi);
+            memcpy(site->expected, mov_rbx_rdi, sizeof(mov_rbx_rdi));
+            covered_experience = 1;
+        }
+    }
+    if (cheats) *cheats = mask;
+    if (experience) *experience = covered_experience;
+    return count;
+}
+
 unsigned osl_install_cheats_engines(unsigned char *image, uint64_t image_size, const OslCodeRange *ranges, size_t range_count,
                                     unsigned char *stubs, size_t stubs_size, unsigned char *flags,
                                     OslCheatScan scans[OSL_CHEAT_COUNT], OslCheatScan classic_scans[OSL_CHEAT_COUNT],

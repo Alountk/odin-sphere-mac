@@ -173,6 +173,29 @@ typedef struct {
 size_t osl_cheat_patches(const unsigned char *image, uint64_t image_size, const OslCodeRange *ranges, size_t range_count,
                          OslCheatPatch *out, size_t max, unsigned *cheats);
 
+/* The Refined cheats that do have code of their own, Infinite Health and the Experience Multiplier, are done by the host
+ * in the translated game: the translator leaves a site hook (`site` line) at one instruction of the hooked region and the
+ * host runs what the stub's changed code did. One such site. */
+typedef enum {
+    OSL_HOST_HOOK_HEALTH,    /* before `add r13d,r14d` (45 01 f5): skip it when it would lower the player's HP */
+    OSL_HOST_HOOK_EXPERIENCE /* before `mov rbx,rdi` (48 89 fb) at the start of the award function: scale esi */
+} OslHostHook;
+
+typedef struct {
+    OslHostHook kind;
+    uint64_t at;       /* image offset of the instruction the hook sits before */
+    size_t size;       /* its length */
+    unsigned char expected[8];
+    uint64_t player_global; /* OSL_HOST_HOOK_HEALTH: image offset of the player accessor's global */
+} OslCheatHookSite;
+
+/* Writes the sites of Infinite Health and of the Experience Multiplier when their Refined groups are COMPLETE and the
+ * instructions are as expected. Reads only. Returns how many were written (at most `max`); `cheats` (may be NULL)
+ * receives the cheat mask (only OSL_CHEAT_INFINITE_HEALTH can be set) and `experience` (may be NULL) 1 when the
+ * Experience Multiplier is covered. */
+size_t osl_cheat_hook_sites(const unsigned char *image, uint64_t image_size, const OslCodeRange *ranges, size_t range_count,
+                            OslCheatHookSite *out, size_t max, unsigned *cheats, int *experience);
+
 /* "Max Gold Gain on, Infinite PP on, 4 off", or "all off". */
 void osl_cheat_summary(unsigned enabled, char *text, size_t size);
 

@@ -897,6 +897,29 @@ void TestPageRow() {
 
 } // namespace
 
+// The translated game: the award function's site for the host hook, found like the stub's.
+void TestHostHookSite() {
+    Bytes image = Noise(0x20000, 21);
+    PlantAward(image, 0x4000);
+    const OslCodeRange range{0, image.size()};
+    OslCheatHookSite sites[4];
+    unsigned cheats = 99;
+    int experience = 0;
+    CHECK(osl_cheat_hook_sites(image.data(), image.size(), &range, 1, sites, 4, &cheats, &experience) == 1);
+    CHECK(experience == 1 && cheats == 0 && sites[0].kind == OSL_HOST_HOOK_EXPERIENCE);
+    CHECK(sites[0].at == 0x4000 + 11 && sites[0].size == 3 && Bytes(sites[0].expected, sites[0].expected + 3) == Hex("48 89 fb"));
+    // The instruction right there is `mov rbx,rdi`, as the stub's own region starts with.
+    CHECK(Bytes(image.begin() + 0x4000 + 11, image.begin() + 0x4000 + 14) == Hex("48 89 fb"));
+
+    // Without its end (E2) or without the award, nothing is covered, and no room means none given.
+    Bytes no_end = image;
+    std::memset(no_end.data() + 0x4000 + kEndAt, 0xcc, 16);
+    CHECK(osl_cheat_hook_sites(no_end.data(), no_end.size(), &range, 1, sites, 4, &cheats, &experience) == 0 && experience == 0);
+    const Bytes noise = Noise(0x20000, 22);
+    CHECK(osl_cheat_hook_sites(noise.data(), noise.size(), &range, 1, sites, 4, &cheats, &experience) == 0 && experience == 0);
+    CHECK(osl_cheat_hook_sites(image.data(), image.size(), &range, 1, sites, 0, &cheats, &experience) == 0 && experience == 0);
+}
+
 void RunExperienceTests() {
     std::printf("Experience Multiplier:\n");
     TestChoices();
@@ -906,6 +929,7 @@ void RunExperienceTests() {
     TestSessionNeverWritesSettings();
     TestLocator();
     TestNative();
+    TestHostHookSite();
     TestLocalBuilds();
     TestDiagnostics();
     TestMenuRow();

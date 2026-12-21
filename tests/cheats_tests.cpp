@@ -946,6 +946,31 @@ void TestLocalBuilds() {
 }
 
 // The overlap check itself: a change inside a signature is caught.
+// Infinite Health in the translated game: the instruction the host hook sits before, and the player accessor's global.
+void TestHealthHookSite() {
+    const Bytes source = HkReferenceImage();
+    const std::vector<OslCodeRange> ranges = {{0, source.size()}};
+    OslCheatHookSite sites[4];
+    unsigned cheats = 0;
+    int experience = 1;
+    CHECK(osl_cheat_hook_sites(source.data(), source.size(), &ranges[0], 1, sites, 4, &cheats, &experience) == 1);
+    CHECK(cheats == osl_cheat_bit(OSL_CHEAT_INFINITE_HEALTH) && experience == 0);  // no award function planted here
+    const OslCheatSite& hp = osl_cheats[OSL_CHEAT_INFINITE_HEALTH].sites[0];
+    const OslCheatScan scan = [&] {
+        OslCheatScan all[OSL_CHEAT_COUNT];
+        osl_cheat_scan(source.data(), source.size(), ranges.data(), ranges.size(), all);
+        return all[OSL_CHEAT_INFINITE_HEALTH];
+    }();
+    CHECK(sites[0].kind == OSL_HOST_HOOK_HEALTH && sites[0].size == 3 && Bytes(sites[0].expected, sites[0].expected + 3) == Hex("45 01 f5"));
+    CHECK(sites[0].at == scan.sites[0].at[0] + static_cast<uint64_t>(hp.region_at) + 8);
+    CHECK(sites[0].player_global != 0 && sites[0].player_global == scan.sites[1].global);
+    CHECK(Bytes(source.begin() + static_cast<std::ptrdiff_t>(sites[0].at), source.begin() + static_cast<std::ptrdiff_t>(sites[0].at + 3)) == Hex("45 01 f5"));
+    // Another instruction there: the cheat is not covered.
+    Bytes other = source;
+    other[sites[0].at] ^= 0xff;
+    CHECK(osl_cheat_hook_sites(other.data(), other.size(), &ranges[0], 1, sites, 4, &cheats, &experience) == 0 && cheats == 0);
+}
+
 // The patches the translated game switches: the six Refined cheats with no code of their own, found by the same scan as
 // the hooks, with the bytes the image has and the bytes the cheat puts there.
 void TestTranslatedPatches() {
@@ -1948,6 +1973,7 @@ int main() {
     TestLocator();
     TestHooks();
     TestTranslatedPatches();
+    TestHealthHookSite();
     TestOverlapCheck();
     TestLocalBuilds();
     TestDiagnostics();
