@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "osl_cheats.h"
 #include "osl_resolution.h"
 
 #ifdef __cplusplus
@@ -29,6 +30,14 @@ void recomp_prepare(void *image, uint64_t size);
  * game has no hook there (a library built before the site list). Without a call the game keeps its native size. */
 int recomp_apply_resolution(const OslResolutionSite *sites, size_t count, const OslResolution *resolution, char *error,
                             size_t error_size);
+
+/* Gives the translated eboot its Infinite Health and Experience Multiplier hooks (osl_cheat_hook_sites): each site's
+ * generated slot gets the host function that does what the x86 stub did. `flags` holds the cheats' switch bytes
+ * (OSL_CHEAT_COUNT of them, then the multiplier's), kept by runtime_cheats; `image` is where the eboot is mapped.
+ * Returns 0 and a message in `error`, with no hook installed, when the translated game has no hook at a site. Call after
+ * recomp_prepare. */
+int recomp_install_cheat_hooks(const OslCheatHookSite *sites, size_t count, const unsigned char *image, volatile uint8_t *flags,
+                               char *error, size_t error_size);
 
 /* Switches a patch of the translated eboot (a translator `bytes` or whole-instruction patch) by the image offset it was
  * listed with. 0 when the translated game holds no such patch. */

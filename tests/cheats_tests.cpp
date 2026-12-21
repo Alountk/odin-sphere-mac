@@ -1031,9 +1031,12 @@ void TestTranslatedPatches() {
         out.write(reinterpret_cast<const char*>(self.data()), static_cast<std::streamsize>(self.size()));
     }
     const std::string list = CheatPatchList(eboot);
-    size_t lines = 0;
+    size_t lines = 0, sites = 0, at = 0;
     for (const char c : list) lines += c == '\n';
-    CHECK(lines == 7);
+    for (; (at = list.find("\nsite ", at)) != std::string::npos; ++at) ++sites;
+    sites += list.rfind("site ", 0) == 0;
+    CHECK(lines == 8 && sites == 1);  // seven `bytes` lines, then Infinite Health's `site` (no award function planted)
+    CHECK(list.find("4501f5 skip\n") != std::string::npos);
     char first[160];
     std::snprintf(first, sizeof(first), "bytes %llx %llx %s %s\n", static_cast<unsigned long long>(patches[0].region),
                   static_cast<unsigned long long>(patches[0].at), "0f4ec3", "909090");
