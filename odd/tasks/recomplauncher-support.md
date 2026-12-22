@@ -15,10 +15,11 @@ Branch: feat/recomplauncher. Delivery: ask-on-risk, separate commits (code, json
 - T1 S1 inline: RECOMPLAUNCHER_DATA in PortableRoot + test. done (osl-tests 8475)
 - T2 S2 inline: update check/offer off under RECOMPLAUNCHER=1 + line + test; the relaunch of the launcher after the game is off too. done
 - T3 S3 inline: --game/--update install at start + tests. done: real run with RECOMPLAUNCHER_DATA on the user's 1.00 and 1.01 packages installed both in the data folder, a second start installed nothing, no Updater lines
-- T4 S4 inline: recomplauncher.json + validate. pending
-- T5 S5 inline: package-macos.sh --zip + release notes. pending
-- T6 S6 inline: README badge. pending
+- T4 S4 inline: recomplauncher.json + validate. done (schema 0 errors)
+- T5 S5 inline: package-macos.sh --zip + release notes. done (zip top level = .app + json, 0 ._ entries, signature verifies, json identical)
+- T6 S6 inline: README badge + docs/MACOS.md. done (the project is not in the catalog yet: badge links recomplauncher.com)
 
 ## Log
 - L1 2026-12-22 user: "antes de subir version o cuando vayamos a subir la version hay que preparar el repo para recomplauncher para todo lo que se necesite y poder distribuirlo, con las compatibilidades del launcher."
 - L2 2026-12-22 decision (assistant, from the code): --game/--update only install when no game is installed, because checking a 4 GB package on every start would be slow; the relaunch of the launcher after the game is off under RECOMPLAUNCHER=1 because it would outlive the session.
+- L3 2026-12-22 found while tracing writes: the guest memory file went to TMPDIR; under RECOMPLAUNCHER_DATA it goes to {data}/cache. Real run from an empty data folder (install 1.00+1.01, translate, Play with Vulkan) kept everything inside it.

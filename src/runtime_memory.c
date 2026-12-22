@@ -16,6 +16,7 @@
 #include <pthread.h>
 #include <time.h>
 #include <errno.h>
+#include <sys/stat.h>
 #ifdef _WIN32
 #include <windows.h>
 #include "runtime_log.h"
@@ -382,6 +383,13 @@ static int pool(void) {
     char tmpl[4200];
     const char *tmp=getenv("TMPDIR");
     snprintf(tmpl,sizeof(tmpl),"%s/osl-guest-memory.XXXXXX",tmp && *tmp ? tmp : "/tmp");
+    /* RecompLauncher: the program writes only under its data folder, caches under cache/ (RECOMPLAUNCHER_DATA). */
+    const char *managed=getenv("RECOMPLAUNCHER_DATA");
+    if (managed && *managed) {
+        char cache[4200];
+        snprintf(cache,sizeof(cache),"%s/cache",managed);
+        if (mkdir(cache,0700)==0 || errno==EEXIST) snprintf(tmpl,sizeof(tmpl),"%s/osl-guest-memory.XXXXXX",cache);
+    }
     pool_fd=mkstemp(tmpl);
     if (pool_fd>=0) {
         unlink(tmpl); /* name disappears at once; the storage lives as long as pool_fd */
