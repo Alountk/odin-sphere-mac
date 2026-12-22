@@ -37,8 +37,12 @@ std::string ReadAll(const std::string& relative) {
 void TestParse() {
     using namespace OslRenderer;
     CHECK(ParseChoice("vulkan") == Vulkan);
-    CHECK(ParseChoice("auto") == Auto);
-    CHECK(ParseChoice("opengl") == OslRenderer::OpenGL);
+    CHECK(ParseChoice("auto", Direct3D11Available, true) == Auto);
+    CHECK(ParseChoice("opengl", Direct3D11Available, true) == OslRenderer::OpenGL);
+    // Where OpenGL cannot run (macOS) a saved opengl, and auto which only falls back to it, run Vulkan.
+    CHECK(ParseChoice("opengl", false, false) == Vulkan && ParseChoice("auto", false, false) == Vulkan);
+    CHECK(ParseChoice("vulkan", false, false) == Vulkan && ParseChoice("d3d11", true, false) == Direct3D11);
+    CHECK(ParseChoice("opengl", false, true) == OslRenderer::OpenGL && ParseChoice("auto", false, true) == Auto);
     CHECK(ParseChoice("") == Vulkan);
     CHECK(ParseChoice("OpenGL") == Vulkan);
     CHECK(ParseChoice("direct3d") == Vulkan);

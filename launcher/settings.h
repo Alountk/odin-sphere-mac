@@ -75,11 +75,16 @@ struct RendererChoice {
     std::string_view key() const { return OslRenderer::ChoiceKeys[choice]; }
 };
 
-// The Renderer row in launcher order; Direct3D 11 exists on Windows only.
+// The Renderer row in launcher order; Direct3D 11 exists on Windows only, and macOS has Vulkan alone (no OpenGL, so no
+// Auto, which only falls back to it).
 inline constexpr RendererChoice kRendererChoices[] = {
+#ifndef __APPLE__
     {OslRenderer::Auto, "Auto"},
+#endif
     {OslRenderer::Vulkan, "Vulkan"},
+#ifndef __APPLE__
     {OslRenderer::OpenGL, "OpenGL (experimental)"},
+#endif
 #ifdef _WIN32
     {OslRenderer::Direct3D11, "Direct3D 11 (experimental)"},
 #endif
