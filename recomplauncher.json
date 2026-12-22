@@ -1,0 +1,49 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Odin Sphere Leifthrasir (macOS)",
+  "repo": "Alountk/odin-sphere-mac",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your decrypted PS4 package of Odin Sphere Leifthrasir (USA CUSA05083 1.00, or Europe CUSA05262 1.00).",
+      "help": "The .pkg of the game itself, decrypted. A package encrypted for a PS4 console cannot be unpacked. It is only read and installed once; you can delete it afterwards.",
+      "formats": [{ "type": "file", "extensions": ["pkg"] }]
+    },
+    {
+      "id": "update",
+      "label": "Your decrypted update package, Europe CUSA05262 1.01 (optional).",
+      "help": "Only for Europe. It is installed over the 1.00 package the first time.",
+      "role": "update",
+      "optional": true,
+      "formats": [{ "type": "file", "extensions": ["pkg"] }]
+    }
+  ],
+  "start": {
+    "program": ["Odin Sphere Leifthrasir.app"],
+    "args": ["--game={input:game}", "--update={input:update}"]
+  },
+  "saves": ["{data}/user/savedata", "{data}/user/trophy", "{data}/user/osl.ini"],
+  "folders": {
+    "saves": [{ "path": "{data}/user/savedata" }],
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "actions": [
+    { "id": "saves", "label": "Open Saves Folder", "help": "Your saves.", "open": "saves" },
+    { "id": "logs", "label": "Open Logs Folder", "help": "One log per run.", "open": "logs" }
+  ],
+  "exit_codes": {
+    "3": "The package path was empty. Pick your game package again on the game's page."
+  },
+  "system": {
+    "macos": {
+      "version": "26",
+      "minimum": {
+        "os": "macOS 26 (Tahoe) or newer",
+        "cpu": "Apple Silicon (M1 or newer)",
+        "storage": "About 4 GB for the installed game, plus about 1 GB for the translated game",
+        "notes": "The Xcode command line tools (xcode-select --install) are used once to compile your copy of the game."
+      }
+    }
+  }
+}
