@@ -64,6 +64,7 @@
 #include "osl_title.h"
 #include "placement.h"
 #include "runtime_log.h"
+#include "recomplauncher.h"
 #include "settings.h"
 #include "test_support.h"
 #include "title_exit_assets.h"
@@ -6469,6 +6470,46 @@ void TestGameDirPathResolution() {
     CHECK(PathFromUtf8(reset.app0).parent_path().parent_path() != custom_game);
 }
 
+// RecompLauncher's data folder is the portable root: game, user and logs live there, a game folder saved in osl.ini is
+// ignored, and without the variable nothing changes.
+void TestRecompLauncherData() {
+    namespace fs = std::filesystem;
+    CHECK(!ManagedByRecompLauncher(nullptr) && !ManagedByRecompLauncher("") && !ManagedByRecompLauncher("0") &&
+          !ManagedByRecompLauncher("true") && ManagedByRecompLauncher("1"));
+    CHECK(!RecompLauncherData(nullptr) && !RecompLauncherData("") && *RecompLauncherData("/data") == "/data");
+    // The launcher is a window: its source is what says the update check is the one thing RECOMPLAUNCHER=1 turns off.
+    const std::string launcher_source = ReadFile(fs::path(OSL_SOURCE_DIR) / "launcher" / "launcher.cpp");
+    CHECK(Contains(launcher_source, "if (!ManagedByRecompLauncher()) {\n            updater_->StartCheck();"));
+    size_t checks = 0;
+    for (size_t at = 0; (at = launcher_source.find("updater_->StartCheck()", at)) != std::string::npos; ++at) ++checks;
+    CHECK(checks == 1);  // the one start of a check, so none can run managed
+    CHECK(Contains(launcher_source, "kManagedUpdatesText") && Contains(launcher_source, "RecompLauncher keeps this up to date."));
+#ifndef _WIN32
+    const fs::path data = TempDir("recomplauncher-data");
+    const fs::path elsewhere = TempDir("recomplauncher-elsewhere");
+    fs::create_directories(data / "user");
+    LauncherSettings settings(data / "user" / "osl.ini");
+    settings.Set(kGameDirKey, Utf8(elsewhere));
+    CHECK(settings.Save());
+    OslPathRequest request{nullptr, nullptr, nullptr, nullptr};
+    OslPaths before{};
+    CHECK(osl_resolve_paths(&request, &before) != 0);
+    setenv("RECOMPLAUNCHER_DATA", data.c_str(), 1);
+    OslPaths inside{};
+    CHECK(osl_resolve_paths(&request, &inside) != 0);
+    unsetenv("RECOMPLAUNCHER_DATA");
+    CHECK(PathFromUtf8(inside.user_dir) == data / "user");
+    CHECK(PathFromUtf8(inside.logs_dir).parent_path() == data);
+    CHECK(PathFromUtf8(inside.app0).string().rfind(data.string(), 0) == 0);  // the saved game folder is not used
+    CHECK(PathFromUtf8(inside.app0).string().rfind(elsewhere.string(), 0) != 0);
+    OslPaths after{};
+    CHECK(osl_resolve_paths(&request, &after) != 0);
+    CHECK(std::string(after.user_dir) == std::string(before.user_dir));  // unset again: as before
+    fs::remove_all(data);
+    fs::remove_all(elsewhere);
+#endif
+}
+
 #ifdef __APPLE__
 // The launcher comes back after the game: a watcher waits for the game's process and starts the app again.
 void TestRelaunchAfterGame() {
@@ -6571,6 +6612,7 @@ int main(int argc, char** argv) {
 #endif
     TestPresentation();
     TestRenderer();
+    TestRecompLauncherData();
     TestWindowTitle();
     TestFrameCounterAndNotices();
     TestNoRuntimeOverlay();

@@ -19,6 +19,7 @@
 #include <cstring>
 
 #include "osl_launcher.h"
+#include "recomplauncher.h"
 #include "game_files.h"
 #include "settings.h"
 #include "utf8.h"
@@ -139,6 +140,10 @@ fs::path PortableRoot(const fs::path& exe_dir) {
     if (const char* given = std::getenv("OSL_PORTABLE_DIR"); given && *given) {
         return PathFromUtf8(given);
     }
+    // RecompLauncher's data folder holds everything the program writes: the game, saves, settings and logs.
+    if (const std::optional<std::string> data = RecompLauncherData()) {
+        return PathFromUtf8(data->c_str());
+    }
 #ifdef __APPLE__
     // An app bundle is never written to (the signature would break and an update would lose the data):
     // game, saves, settings and logs live in the user's Application Support folder. A development build
@@ -202,7 +207,8 @@ extern "C" int osl_resolve_paths(const OslPathRequest* request, OslPaths* out) {
     const fs::path user_dir =
         asked.user_dir.empty() ? osl::DefaultsFor(exe_dir).user_dir : osl::PathFromUtf8(asked.user_dir);
     osl::LauncherSettings settings(user_dir / "osl.ini");
-    asked.game_dir = settings.Get(osl::kGameDirKey);
+    // A game folder chosen in the launcher would be outside RecompLauncher's data folder.
+    asked.game_dir = osl::RecompLauncherData() ? std::string() : settings.Get(osl::kGameDirKey);
     const osl::Paths paths = osl::ResolvePaths(asked, exe_dir);
     return osl::Copy(out->boot, paths.boot) && osl::Copy(out->app0, paths.app0) &&
            osl::Copy(out->image_dir, paths.image_dir) && osl::Copy(out->user_dir, paths.user_dir) &&

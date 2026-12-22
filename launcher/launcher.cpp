@@ -53,6 +53,7 @@
 #include "settings.h"
 #include "shift_key.h"
 #include "trophy_page.h"
+#include "recomplauncher.h"
 #include "update_config.h"
 #include "updater/update_platform.h"
 #include "updater/update_ui.h"
@@ -159,6 +160,7 @@ std::string GameFilesHelp() {
                    ". The game is unpacked into the game folder next to the program (about 4 GB). No game files are "
                    "included. Reinstalling keeps your saves and settings.");
 }
+constexpr char kManagedUpdatesText[] = "RecompLauncher keeps this up to date.";
 #ifdef _WIN32
 constexpr char kShowLauncherHelp[] = "Off starts the game directly. Hold Shift while starting to bring it back.";
 #else
@@ -405,7 +407,10 @@ public:
         UseTextLanguageOf(settings_);
         launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
         updater_ = std::make_unique<trg::update::UpdateController>(MakeUpdateConfig(InstallDir(), OSL_PORT_VERSION));
-        updater_->StartCheck();
+        // RecompLauncher keeps the program up to date: no check, so no update is ever offered or installed.
+        if (!ManagedByRecompLauncher()) {
+            updater_->StartCheck();
+        }
         ApplySavedPrompts();
 
         outcome = Outcome::kRunning;
@@ -834,6 +839,9 @@ private:
             DrawTask(library_, "##library");
         }
 #endif
+        if (ManagedByRecompLauncher()) {
+            ui.Info("Updates", kManagedUpdatesText);
+        }
         const std::filesystem::path install_dir = GameInstallDir();
         const std::string install_dir_text = Utf8(install_dir);
         ui.Row("Install location", install_dir_text.c_str());
@@ -842,7 +850,8 @@ private:
                                    || library_.running()
 #endif
             ;
-        ImGui::BeginDisabled(location_busy);
+        // Under RecompLauncher the game lives in its data folder: there is no other place to choose.
+        ImGui::BeginDisabled(location_busy || RecompLauncherData().has_value());
         const bool has_custom_dir = !settings_.Get(kGameDirKey).empty();
         if (has_custom_dir) {
             const float avail = ImGui::GetContentRegionAvail().x;
