@@ -49,6 +49,25 @@ asset with exactly that name and trusts the SHA-256 GitHub shows for it, or the 
 without either is never installed. To try it without a newer release, run the app with `ODIN_UPDATE_TEST=1
 ODIN_UPDATE_TEST_CURRENT_VERSION=0.0.1` (use a copy of the app: it replaces the bundle it runs from).
 
+### RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com) installs releases from GitHub and starts the app with its own files, so each
+release also carries a zip: `tools/package-macos.sh --dmg --zip` writes
+`Odin-Sphere-Leifthrasir-<version>-macos-arm64.zip`, with the `.app` and `recomplauncher.json` at the top and no
+AppleDouble (`._*`) entries. Attach both the disk image and the zip to the release: the in-app update still reads the
+disk image, and RecompLauncher prefers the zip. Keep `recomplauncher.json` valid against
+`https://recomplauncher.com/schema/recomplauncher.json` and its paths equal to where the app writes.
+
+Under RecompLauncher the app starts with `RECOMPLAUNCHER=1` and `RECOMPLAUNCHER_DATA=<folder>`:
+
+- `RECOMPLAUNCHER_DATA` is the portable folder (game, user, logs), as `OSL_PORTABLE_DIR` is (which wins if both are set).
+  A game folder saved in `osl.ini` is ignored, and the launcher does not offer another install location.
+- No update check and no update offer: RecompLauncher keeps the app up to date. The launcher does not come back after the
+  game ends, so the session ends with the game.
+- `--game=<package.pkg>` and `--update=<package.pkg>` install the player's package(s) when no game is installed yet
+  (1.00 first, then the update), with the launcher's progress. An installed game is never changed by them, and an empty
+  value stops with exit code 3. Without these options and variables nothing changes.
+
 ## Licenses
 
 See `THIRD-PARTY-NOTICES-MACOS.md` (also inside the app bundle, in `Contents/Resources`).
