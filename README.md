@@ -23,6 +23,10 @@
   <a href="#faq">FAQ</a>
 </p>
 
+<p align="center">
+  <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
 > [!NOTE]
 > **macOS port.** This repository is a fork of [saulob/odin-sphere-leifthrasir-pc](https://github.com/saulob/odin-sphere-leifthrasir-pc), the PC port by saulob. It adds a **native arm64 build for Apple Silicon**, the Vulkan-on-Metal graphics path and the macOS packaging. Most of the features below are saulob's. See **[docs/MACOS.md](docs/MACOS.md)** for the macOS notes.
 

@@ -53,6 +53,7 @@
 #include "settings.h"
 #include "shift_key.h"
 #include "trophy_page.h"
+#include "recomplauncher.h"
 #include "update_config.h"
 #include "updater/update_platform.h"
 #include "updater/update_ui.h"
@@ -159,6 +160,7 @@ std::string GameFilesHelp() {
                    ". The game is unpacked into the game folder next to the program (about 4 GB). No game files are "
                    "included. Reinstalling keeps your saves and settings.");
 }
+constexpr char kManagedUpdatesText[] = "RecompLauncher keeps this up to date.";
 #ifdef _WIN32
 constexpr char kShowLauncherHelp[] = "Off starts the game directly. Hold Shift while starting to bring it back.";
 #else
@@ -405,8 +407,12 @@ public:
         UseTextLanguageOf(settings_);
         launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
         updater_ = std::make_unique<trg::update::UpdateController>(MakeUpdateConfig(InstallDir(), OSL_PORT_VERSION));
-        updater_->StartCheck();
+        // RecompLauncher keeps the program up to date: no check, so no update is ever offered or installed.
+        if (!ManagedByRecompLauncher()) {
+            updater_->StartCheck();
+        }
         ApplySavedPrompts();
+        InstallGivenPackages();
 
         outcome = Outcome::kRunning;
         host_.BeginFrame();
@@ -463,6 +469,7 @@ private:
         UseTextLanguageOf(settings_);
         TrackPlacement();
         PollInstall();
+        StartPendingUpdate();
 #if defined(OSL_GAME_DYLIB)
         PollGameLibrary();
 #endif
@@ -834,6 +841,9 @@ private:
             DrawTask(library_, "##library");
         }
 #endif
+        if (ManagedByRecompLauncher()) {
+            ui.Info("Updates", kManagedUpdatesText);
+        }
         const std::filesystem::path install_dir = GameInstallDir();
         const std::string install_dir_text = Utf8(install_dir);
         ui.Row("Install location", install_dir_text.c_str());
@@ -842,7 +852,8 @@ private:
                                    || library_.running()
 #endif
             ;
-        ImGui::BeginDisabled(location_busy);
+        // Under RecompLauncher the game lives in its data folder: there is no other place to choose.
+        ImGui::BeginDisabled(location_busy || RecompLauncherData().has_value());
         const bool has_custom_dir = !settings_.Get(kGameDirKey).empty();
         if (has_custom_dir) {
             const float avail = ImGui::GetContentRegionAvail().x;
@@ -939,6 +950,21 @@ private:
                                         {{Tr("PS4 packages (*.pkg)"), "*.pkg"}}));
     }
 
+    // --game=<package> (and --update=<package>): a game that is not installed yet is installed from them, with the
+    // launcher's own progress. An installed game is left as it is: Reinstall game... changes it, never an argument.
+    void InstallGivenPackages() {
+        const std::string game = config_.game_package ? config_.game_package : "";
+        if (game.empty()) {
+            return;
+        }
+        if (files_ == GameFileState::kValid) {
+            Log("--game ignored: a game is already installed (Reinstall game... changes it)");
+            return;
+        }
+        pending_update_package_ = config_.update_package ? config_.update_package : "";
+        StartInstall(game);
+    }
+
     void StartInstall(const std::string& picked) {
         if (picked.empty() || prompts_.running()) {
             return;
@@ -968,6 +994,16 @@ private:
         if (started) {
             Log("installing the game from %s", picked.c_str());
         }
+    }
+
+    // --update=, once the game from --game= is in and nothing else is installing; kept until then.
+    void StartPendingUpdate() {
+        if (pending_update_package_.empty() || install_.running() || prompts_.running() || files_ != GameFileState::kValid) {
+            return;
+        }
+        const std::string update = std::move(pending_update_package_);
+        pending_update_package_.clear();
+        StartInstall(update); // the update goes over the game just installed
     }
 
     // Runs every frame so a finished install is picked up whichever page is open.
@@ -1005,6 +1041,7 @@ private:
             ApplySavedPrompts();
             return;
         }
+        pending_update_package_.clear(); // an update is only chained after the game it was given with went in
         if (outcome->status == InstallStatus::kCancelled) {
             Log("game install cancelled");
             launcher_->SetStatus(Tr(message.title) + ". " + TrValue(message.text), 6.0);
@@ -1700,6 +1737,7 @@ private:
     std::unique_ptr<TrophyPage> trophy_page_;
     std::unique_ptr<IncidentPage> incident_page_;
     std::unique_ptr<trg::update::UpdateController> updater_;
+    std::string pending_update_package_; // --update=, installed once the game from --game= is in
     PlayGate play_;
     ProblemDialog problem_;
     PlacementTracker placement_;
