@@ -9,7 +9,11 @@
 # this script refuses a bundle that fails it. --allow-game-code lets a build with the shards linked in be packaged for
 # local use only; it cannot be combined with --dmg.
 #
-# Usage: tools/package-macos.sh [--build-dir DIR] [--out DIR] [--icd-dir DIR] [--dmg] [--allow-game-code]
+# --zip also makes the file RecompLauncher installs (https://recomplauncher.com): the .app and recomplauncher.json at the
+# top of Odin-Sphere-Leifthrasir-<version>-macos-arm64.zip, with no AppleDouble entries. It cannot be combined with
+# --allow-game-code either.
+#
+# Usage: tools/package-macos.sh [--build-dir DIR] [--out DIR] [--icd-dir DIR] [--dmg] [--zip] [--allow-game-code]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,13 +31,14 @@ while [[ $# -gt 0 ]]; do
     --out) OUT_DIR="$2"; shift 2 ;;
     --icd-dir) ICD_DIR="$2"; shift 2 ;;
     --dmg) MAKE_DMG=1; shift ;;
+    --zip) MAKE_ZIP=1; shift ;;
     --allow-game-code) ALLOW_GAME_CODE=1; shift ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
 
-if [[ "${ALLOW_GAME_CODE:-0}" == "1" && "${MAKE_DMG:-0}" == "1" ]]; then
-  echo "--allow-game-code is for local use only and cannot make a disk image" >&2; exit 2
+if [[ "${ALLOW_GAME_CODE:-0}" == "1" && ( "${MAKE_DMG:-0}" == "1" || "${MAKE_ZIP:-0}" == "1" ) ]]; then
+  echo "--allow-game-code is for local use only and cannot make a disk image or a zip" >&2; exit 2
 fi
 EXE="$BUILD_DIR/bin/$EXE_NAME"
 [[ -x "$EXE" ]] || { echo "missing $EXE (build first: tools/build-macos.sh)" >&2; exit 1; }
@@ -172,4 +177,16 @@ if [[ "${MAKE_DMG:-0}" == "1" ]]; then
   SUM="${DMG%.dmg}.sha256"
   (cd "$OUT_DIR" && shasum -a 256 "$(basename "$DMG")" > "$(basename "$SUM")")
   echo "checksum ready: $SUM"
+fi
+
+# Optional zip (--zip), what RecompLauncher installs: the .app with recomplauncher.json beside it, no `._*` entries.
+if [[ "${MAKE_ZIP:-0}" == "1" ]]; then
+  STAGE="$(mktemp -d)"
+  cp -R "$APP" "$STAGE/"
+  cp "$ROOT/recomplauncher.json" "$STAGE/"
+  ZIP="$OUT_DIR/Odin-Sphere-Leifthrasir-$VERSION-macos-arm64.zip"
+  rm -f "$ZIP"
+  ditto -c -k --norsrc --noextattr "$STAGE" "$ZIP"
+  rm -rf "$STAGE"
+  echo "zip ready: $ZIP ($(du -sh "$ZIP" | cut -f1))"
 fi
