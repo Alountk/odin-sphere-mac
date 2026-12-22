@@ -15,6 +15,10 @@ inline constexpr char kCheatsHotkeyName[] = "F10";
 inline constexpr char kCheatsHelp[] =
     "Sets the state used when the game starts. Press F10 while playing to change cheats for the current session. No "
     "game file is modified; a cheat whose code is not found in this game build shows as Unavailable.";
+#ifdef __APPLE__
+inline constexpr char kCheatsClassicHelp[] =
+    "In the macOS version the cheats work with the Refined graphics. Classic graphics are not covered yet.";
+#endif
 inline constexpr char kCheatsUnavailableHelp[] = "Cheats are available once a supported game build is installed.";
 inline constexpr bool kCheatDefault = false;
 inline constexpr char kExperienceSection[] = "Progression";

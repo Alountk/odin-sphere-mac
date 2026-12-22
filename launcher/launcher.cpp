@@ -168,6 +168,8 @@ constexpr char kShowLauncherHelp[] =
 constexpr char kWindowSizeHelp[] =
     "The game window's size in pixels in Windowed mode. The picture keeps its shape: other window shapes get black bars.";
 #ifdef __APPLE__
+constexpr char kNotTranslatedYetHelp[] =
+    "Skip intro and Unlock Bookshelf are not available in the macOS version yet: they will come in a later update.";
 constexpr char kGraphicsCardHelp[] =
     "The graphics card the Vulkan renderer runs the game on. If the selected card is no longer available, the first "
     "card in the list is used.";
@@ -1287,12 +1289,22 @@ private:
                 UseTextLanguageOf(settings_);
             }
         }
+#ifdef __APPLE__
+        // These two change the game's x86 code in memory, which the translated game never runs: off until they are ported.
+        ImGui::BeginDisabled(true);
+#endif
         if (features_.skip_intro) {
             ui.Toggle("Skip intro", kSkipIntroHelp, kSkipIntroKey, false, "Off", "On");
         }
         if (features_.unlock_bookshelf) {
             ui.Toggle("Unlock Bookshelf", kUnlockBookshelfHelp, kUnlockBookshelfKey, false, "Off", "On");
         }
+#ifdef __APPLE__
+        ImGui::EndDisabled();
+        if (features_.skip_intro || features_.unlock_bookshelf) {
+            Notice(ui, kNotTranslatedYetHelp);
+        }
+#endif
         std::vector<trg::Option> frame_rates;
         for (const int fps : {30, 60, 90, 120, 144, 165, 240, 0}) {
             frame_rates.push_back({std::to_string(fps), FrameRateLabel(fps)});
@@ -1305,12 +1317,27 @@ private:
         ui.EndRows();
     }
 
+    // A line the player must not miss, such as what the macOS version cannot do yet: bold, in the theme's warning colour.
+    void Notice(trg::Ui& ui, const char* text) {
+        ImFont* font = fonts_.bold ? fonts_.bold : fonts_.semibold ? fonts_.semibold : fonts_.regular;
+        ui.Spacer(4);
+        ImGui::PushFont(font, fonts_.size);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().warn_dot);
+        ImGui::TextWrapped("%s", Tr(text));
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+        ui.Spacer(4);
+    }
+
     void PageCheats(trg::Ui& ui) {
         std::string help = kCheatsHelp;
         if (const size_t at = help.find(kCheatsHotkeyName); at != std::string::npos) {
             help.replace(at, sizeof(kCheatsHotkeyName) - 1, KeyDisplayName(SavedKey(settings_, OSL_KEY_HOTKEY_CHEATS)));
         }
         ui.Help(help.c_str());
+#ifdef __APPLE__
+        Notice(ui, kCheatsClassicHelp);
+#endif
         ui.Spacer(6);
         const bool available = CheatsAvailable(files_, build_);
         if (!available) {
