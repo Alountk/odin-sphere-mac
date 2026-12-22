@@ -6484,7 +6484,8 @@ void TestRecompLauncherData() {
     const std::string loader_source = ReadFile(fs::path(OSL_SOURCE_DIR) / "src" / "loader.c");
     CHECK(Contains(loader_source, "needs the path of your package") && Contains(loader_source, "game_package,update_package};"));
     CHECK(Contains(launcher_source, "files_ == GameFileState::kValid") && Contains(launcher_source, "InstallGivenPackages();"));
-    CHECK(Contains(launcher_source, "pending_update_package_"));
+    CHECK(Contains(launcher_source, "pending_update_package_") && Contains(launcher_source, "StartPendingUpdate();"));
+    CHECK(Contains(launcher_source, "--game ignored: a game is already installed"));
     size_t checks = 0;
     for (size_t at = 0; (at = launcher_source.find("updater_->StartCheck()", at)) != std::string::npos; ++at) ++checks;
     CHECK(checks == 1);  // the one start of a check, so none can run managed

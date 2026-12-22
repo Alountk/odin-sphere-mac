@@ -33,7 +33,7 @@
     { "id": "logs", "label": "Open Logs Folder", "help": "One log per run.", "open": "logs" }
   ],
   "exit_codes": {
-    "3": "The package path was empty. Pick your game package again on the game's page."
+    "3": "A package path was empty. Pick your package(s) again on the game's page."
   },
   "system": {
     "macos": {
