@@ -668,10 +668,17 @@ void TestPresentation() {
 // The Renderer setting: one key and one parser for the launcher and the video core, Vulkan by default.
 void TestRenderer() {
     CHECK(std::string(kRendererKey) == "renderer" && std::string(kDefaultRenderer) == "vulkan");
+#ifdef __APPLE__
+    // macOS: Vulkan alone. OpenGL cannot run on the game's window, and Auto only falls back to it.
+    CHECK(std::size(kRendererChoices) == 1 && kRendererChoices[0].choice == OslRenderer::Vulkan);
+    CHECK(!OslRenderer::OpenGLAvailable && !OslRenderer::Direct3D11Available);
+    for (const char* gone : {"auto", "opengl"}) CHECK(!IsValidSetting(kRendererKey, gone));
+#else
     CHECK(kRendererChoices[0].choice == OslRenderer::Auto && kRendererChoices[1].choice == OslRenderer::Vulkan &&
           kRendererChoices[2].choice == OslRenderer::OpenGL);
     CHECK(std::size(kRendererChoices) == (OslRenderer::Direct3D11Available ? 4u : 3u));
     CHECK(OslRenderer::Direct3D11Available == (std::size(kRendererChoices) == 4));
+#endif
 
     const std::filesystem::path file = TempDir("renderer") / "osl.ini";
     LauncherSettings settings(file);

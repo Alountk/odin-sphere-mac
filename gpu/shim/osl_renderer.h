@@ -15,14 +15,27 @@ inline constexpr bool Direct3D11Available = true;
 inline constexpr bool Direct3D11Available = false;
 #endif
 
+/// macOS has no OpenGL context for the game's window (SDL: "The specified window isn't an OpenGL window"), and Auto
+/// exists only to fall back to OpenGL, so neither is a choice there.
+#ifdef __APPLE__
+inline constexpr bool OpenGLAvailable = false;
+#else
+inline constexpr bool OpenGLAvailable = true;
+#endif
+
 enum Choice : int { Vulkan = 0, Auto = 1, OpenGL = 2, Direct3D11 = 3, ChoiceCount };
 inline constexpr std::array<std::string_view, ChoiceCount> ChoiceKeys = {"vulkan", "auto", "opengl", "d3d11"};
 
-/// An unknown value keeps the renderer that has always run the game; so does Direct3D 11 where it does not exist.
-inline Choice ParseChoice(std::string_view text, bool direct3d11_available = Direct3D11Available) {
+/// An unknown value keeps the renderer that has always run the game; so does Direct3D 11 where it does not exist, and
+/// OpenGL (with Auto, which only falls back to it) where it cannot run.
+inline Choice ParseChoice(std::string_view text, bool direct3d11_available = Direct3D11Available,
+                          bool opengl_available = OpenGLAvailable) {
     for (std::size_t i = 0; i < ChoiceKeys.size(); ++i) {
         if (ChoiceKeys[i] == text) {
-            return Choice(i) == Direct3D11 && !direct3d11_available ? Vulkan : Choice(i);
+            const Choice choice = Choice(i);
+            if (choice == Direct3D11 && !direct3d11_available) return Vulkan;
+            if ((choice == OpenGL || choice == Auto) && !opengl_available) return Vulkan;
+            return choice;
         }
     }
     return Vulkan;

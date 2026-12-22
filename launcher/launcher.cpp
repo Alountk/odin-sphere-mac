@@ -167,15 +167,21 @@ constexpr char kShowLauncherHelp[] =
 #endif
 constexpr char kWindowSizeHelp[] =
     "The game window's size in pixels in Windowed mode. The picture keeps its shape: other window shapes get black bars.";
+#ifdef __APPLE__
+constexpr char kGraphicsCardHelp[] =
+    "The graphics card the Vulkan renderer runs the game on. If the selected card is no longer available, the first "
+    "card in the list is used.";
+#else
 constexpr char kGraphicsCardHelp[] =
     "The graphics card the Vulkan renderer runs the game on. If the selected card is no longer available, the first "
     "card in the list is used. OpenGL and Direct3D 11 use the system's default graphics adapter.";
+#endif
 #ifdef _WIN32
 constexpr char kRendererHelp[] =
     "Vulkan is the supported renderer. OpenGL and Direct3D 11 are experimental and render only part of the game's "
     "features. Direct3D 11 is intended mainly for Windows systems where Vulkan or OpenGL has problems. Auto uses "
     "Vulkan, and OpenGL when this system cannot run Vulkan. It takes effect the next time the game starts.";
-#else
+#elif !defined(__APPLE__)
 constexpr char kRendererHelp[] =
     "Vulkan is the supported renderer. OpenGL is experimental and renders only part of the game's features. Auto uses "
     "Vulkan, and OpenGL when this system cannot run Vulkan. It takes effect the next time the game starts.";
@@ -1167,11 +1173,13 @@ private:
             const int height = settings_.GetInt(kWindowHeightKey, kDefaultWindowHeight);
             settings_.SetInt(kWindowWidthKey, WindowSizeOf(height, SavedAspectRatio()).width);
         }
+#ifndef __APPLE__
         std::vector<trg::Option> renderers;
         for (const RendererChoice& choice : kRendererChoices) {
             renderers.push_back({std::string(choice.key()), std::string(choice.name)});
         }
         ui.Combo("Renderer", kRendererHelp, kRendererKey, kDefaultRenderer, renderers);
+#endif
         ui.Row("Graphics card", kGraphicsCardHelp);
         GraphicsCardCombo();
         ui.Toggle("VSync", kVSyncHelp, kVSyncKey, true, "Off", "On");
