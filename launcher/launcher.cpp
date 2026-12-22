@@ -412,6 +412,7 @@ public:
             updater_->StartCheck();
         }
         ApplySavedPrompts();
+        InstallGivenPackages();
 
         outcome = Outcome::kRunning;
         host_.BeginFrame();
@@ -948,6 +949,17 @@ private:
                                         {{Tr("PS4 packages (*.pkg)"), "*.pkg"}}));
     }
 
+    // --game=<package> (and --update=<package>): a game that is not installed yet is installed from them, with the
+    // launcher's own progress. An installed game is left as it is: Reinstall game... changes it, never an argument.
+    void InstallGivenPackages() {
+        const std::string game = config_.game_package ? config_.game_package : "";
+        if (game.empty() || files_ == GameFileState::kValid) {
+            return;
+        }
+        pending_update_package_ = config_.update_package ? config_.update_package : "";
+        StartInstall(game);
+    }
+
     void StartInstall(const std::string& picked) {
         if (picked.empty() || prompts_.running()) {
             return;
@@ -1006,6 +1018,11 @@ private:
             library_ready_ = false; // other game files: the library is checked again at the next Play
 #endif
             Recheck();
+            if (!pending_update_package_.empty()) {
+                const std::string update = std::move(pending_update_package_);
+                pending_update_package_.clear();
+                StartInstall(update); // the update goes over the game just installed
+            }
             if (trophy_page_) {
                 trophy_page_->Invalidate();
             }
@@ -1709,6 +1726,7 @@ private:
     std::unique_ptr<TrophyPage> trophy_page_;
     std::unique_ptr<IncidentPage> incident_page_;
     std::unique_ptr<trg::update::UpdateController> updater_;
+    std::string pending_update_package_; // --update=, installed once the game from --game= is in
     PlayGate play_;
     ProblemDialog problem_;
     PlacementTracker placement_;

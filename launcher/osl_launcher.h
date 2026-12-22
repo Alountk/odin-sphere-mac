@@ -28,6 +28,8 @@ typedef struct {
     int force_show;            /* --launcher: show it even when "Show this launcher" is off, like holding Shift */
     OslGraphicsCheck check_graphics; /* NULL: Play does not check; see osl_check_vulkan */
     const char *log_file;      /* this run's log, continued by the game; NULL or empty when there is none */
+    const char *game_package;  /* --game=: the player's package, installed at start when no game is installed; NULL: none */
+    const char *update_package; /* --update=: the update package installed after it; NULL: none */
 } OslLauncherConfig;
 
 /* NULL asks for the default, which is relative to the executable (launcher/paths.h). */

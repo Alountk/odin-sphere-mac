@@ -20,7 +20,9 @@ static const char watcher[] =
     " exec \"$@\" ) </dev/null >/dev/null 2>&1 &";
 
 int osl_relaunch_when_done(int pid, const char *executable, int argc, char **argv, const char *settings_file) {
-    if (getenv("OSL_NO_RELAUNCH") || !executable || !*executable || pid <= 0) return 0;
+    /* RecompLauncher ends the session when the program ends: a launcher that comes back would outlive it. */
+    const char *managed = getenv("RECOMPLAUNCHER");
+    if (getenv("OSL_NO_RELAUNCH") || (managed && !strcmp(managed,"1")) || !executable || !*executable || pid <= 0) return 0;
     char pid_text[24];
     snprintf(pid_text,sizeof(pid_text),"%d",pid);
     char *args[256];
