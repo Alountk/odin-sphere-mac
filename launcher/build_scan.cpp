@@ -1,5 +1,7 @@
 #include "build_scan.h"
 
+#include "osl_button_config.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdarg>
@@ -1120,6 +1122,55 @@ const char* FeatureStateName(FeatureState state) {
     case FeatureState::kInherent: return "INHERENTLY SATISFIED";
     }
     return "?";
+}
+
+std::string TitleExitPatchText(const OslTitleExitTranslated& translated) {
+    const auto hex = [](const unsigned char* bytes, size_t size) {
+        std::string text;
+        for (size_t i = 0; i < size; ++i) text += Fmt("%02x", bytes[i]);
+        return text;
+    };
+    std::string list;
+    for (size_t i = 0; i < translated.byte_count; ++i) {
+        const OslTitleExitBytes& p = translated.bytes[i];
+        list += Fmt("bytes %llx %llx ", static_cast<unsigned long long>(p.from), static_cast<unsigned long long>(p.at)) +
+                hex(p.expected, p.size) + " " + hex(p.replacement, p.size) + "\n";
+    }
+    for (size_t kind = 0; kind < translated.hook_count; ++kind) {
+        const OslTitleExitHook& h = translated.hooks[kind];
+        list += Fmt("site %llx ", static_cast<unsigned long long>(h.at)) + hex(h.expected, h.size) + " " +
+                (h.target ? Fmt("%llx", static_cast<unsigned long long>(h.target))
+                 : kind >= OSL_TITLE_EXIT_CLASSIC_ROW_A ? std::string("skip")
+                                                        : std::string("-")) +
+                "\n";
+    }
+    return list;
+}
+
+std::string TitleExitPatchList(const std::filesystem::path& eboot) {
+    MappedExecutable mapped;
+    OslTitleExitTranslated translated;
+    char error[160];
+    if (!MapExecutable(eboot, mapped).empty() ||
+        !osl_title_exit_translated(mapped.image.data(), mapped.image.size(), &translated, error, sizeof(error))) {
+        return {};
+    }
+    return TitleExitPatchText(translated);
+}
+
+std::string EvadeButtonsPatchText(const unsigned char* image, uint64_t size) {
+    char error[160];
+    const uint64_t site = osl_find_evade_buttons(image, size, error, sizeof(error));
+    if (!site) return {};
+    // The list is the immediate of `test bl, imm8`, two bytes into the instruction.
+    return Fmt("bytes %llx %llx %02x %02x\n", static_cast<unsigned long long>(site - 2),
+               static_cast<unsigned long long>(site), OSL_EVADE_BUTTONS_ORIGINAL, OSL_EVADE_BUTTONS_WIDENED);
+}
+
+std::string EvadeButtonsPatchList(const std::filesystem::path& eboot) {
+    MappedExecutable mapped;
+    if (!MapExecutable(eboot, mapped).empty()) return {};
+    return EvadeButtonsPatchText(mapped.image.data(), mapped.image.size());
 }
 
 std::string CheatPatchList(const std::filesystem::path& eboot) {

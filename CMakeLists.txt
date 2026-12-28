@@ -73,6 +73,9 @@ target_compile_options(osl_relaunch PRIVATE -Wall -Wextra -Werror)
 # the distributable build carries no code translated from the game (odd/tasks/on-device-build.md). arm64 macOS only.
 option(OSL_GAME_DYLIB "Load the translated game from a library built on the player's Mac" OFF)
 add_subdirectory(gpu)
+if (WIN32)
+    enable_language(RC)
+endif()
 add_subdirectory(launcher)
 
 # The static recompiler runtime (recomp/, dual-mode) and the recompiled eboot shards, arm64 only:
@@ -105,6 +108,7 @@ set(OSL_RUNTIME_SOURCES
     src/runtime_memory.c
     src/runtime_mutex.c
     src/runtime_pad.c
+    src/runtime_shop.c
     src/runtime_platform.c
 
     src/runtime_redzone.c
@@ -124,7 +128,6 @@ set_source_files_properties(src/runtime_font.c PROPERTIES
     OBJECT_DEPENDS "${OSL_NOTO_SANS};${OSL_NOTO_SANS_TC}")
 
 if (WIN32)
-    enable_language(RC)
     # Relink when the application icon, the manifest or the version changes.
     set_source_files_properties(src/odin_sphere_leifthrasir.rc PROPERTIES OBJECT_DEPENDS
         "${CMAKE_SOURCE_DIR}/packaging/icons/app-icon.ico;${CMAKE_SOURCE_DIR}/src/odin_sphere_leifthrasir.manifest;${CMAKE_BINARY_DIR}/generated/osl_version.h")
@@ -165,7 +168,7 @@ endif()
 # The loader <-> static-recompiler bridge and the recompiled eboot shards, only where the recomp
 # runtime is built (arm64). The x86_64 differential build links neither (T10.c).
 if (TARGET dcp_rt)
-    target_sources(odin_sphere_leifthrasir PRIVATE src/recomp_host.cpp src/recomp_resolution.cpp src/recomp_cheats.cpp ${OSL_RECOMP_SHARDS}
+    target_sources(odin_sphere_leifthrasir PRIVATE src/recomp_host.cpp src/recomp_resolution.cpp src/recomp_cheats.cpp src/recomp_title_exit.cpp ${OSL_RECOMP_SHARDS}
                    ${OSL_RECOMP_LIBC_SHARDS} ${OSL_RECOMP_FIOS2_SHARDS})
     if (OSL_RECOMP_LIBC_COUNT GREATER 0)
         target_compile_definitions(odin_sphere_leifthrasir PRIVATE OSL_RECOMP_LIBC=1)
@@ -187,6 +190,13 @@ if (TARGET dcp_rt)
     target_include_directories(osl-cheat-hook-tests PRIVATE src launcher)
     target_compile_options(osl-cheat-hook-tests PRIVATE -Wall -Wextra -Werror)
     target_link_libraries(osl-cheat-hook-tests PRIVATE dcp_rt)
+    # The title menu Exit Game hooks, against the runtime alone.
+    add_executable(osl-title-exit-hook-tests EXCLUDE_FROM_ALL tests/title_exit_hook_tests.cpp src/recomp_title_exit.cpp
+                   launcher/title_menu_exit.c)
+    set_target_properties(osl-title-exit-hook-tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    target_include_directories(osl-title-exit-hook-tests PRIVATE src launcher)
+    target_compile_options(osl-title-exit-hook-tests PRIVATE -Wall -Wextra -Werror)
+    target_link_libraries(osl-title-exit-hook-tests PRIVATE dcp_rt)
     if (OSL_GAME_DYLIB)
         # The library calls the runtime by name, and nothing in the executable references all of it: keep all of
         # dcp_rt and export it (the library binds to the executable's symbols when it is loaded).
@@ -234,7 +244,7 @@ else()
     set(OSL_TEST_LOG_SOURCES src/runtime_log_posix.c)
 endif()
 set(OSL_TEST_LOG_SOURCES ${OSL_TEST_LOG_SOURCES} src/runtime_session_log.c src/crash_report.c src/hang_report.c)
-add_executable(osl-tests EXCLUDE_FROM_ALL tests/game_tests.cpp gpu/shim/osl_settings.cpp ${OSL_TEST_LOG_SOURCES})
+add_executable(osl-tests EXCLUDE_FROM_ALL tests/game_tests.cpp tests/button_remap_tests.cpp gpu/shim/osl_settings.cpp ${OSL_TEST_LOG_SOURCES})
 set_target_properties(osl-tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_include_directories(osl-tests PRIVATE src launcher gpu/shim)
 target_compile_definitions(osl-tests PRIVATE OSL_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -251,6 +261,9 @@ if (WIN32)
     target_compile_options(osl-log-gui-probe PRIVATE -Wall -Wextra -Werror)
     add_dependencies(osl-log-tests osl-log-gui-probe)
     target_compile_definitions(osl-log-tests PRIVATE OSL_LOG_GUI_PROBE="$<TARGET_FILE:osl-log-gui-probe>")
+    add_executable(osl-run-probe WIN32 EXCLUDE_FROM_ALL tests/run_probe.c ${OSL_TEST_LOG_SOURCES})
+    target_include_directories(osl-run-probe PRIVATE src)
+    target_compile_options(osl-run-probe PRIVATE -Wall -Wextra -Werror)
 else()
     target_link_libraries(osl-log-tests PRIVATE Threads::Threads)
 endif()
@@ -389,6 +402,19 @@ if (WIN32)
     target_link_libraries(osl-runtime-overlay-tests PRIVATE onecore bcrypt -pthread)
 else()
     target_link_libraries(osl-runtime-overlay-tests PRIVATE Threads::Threads)
+endif()
+
+# Focused tests of the save data folders (tools/test.ps1); not part of the default build.
+add_executable(osl-savedata-tests EXCLUDE_FROM_ALL tests/savedata_tests.c src/runtime_savedata.c)
+target_include_directories(osl-savedata-tests PRIVATE src)
+target_compile_definitions(osl-savedata-tests PRIVATE OSL_SAVEDATA_TEST_ROOT="${CMAKE_BINARY_DIR}/savedata-tests")
+target_compile_options(osl-savedata-tests PRIVATE -Wall -Wextra -Werror)
+if (WIN32)
+    target_sources(osl-savedata-tests PRIVATE src/compat_win.c)
+    target_compile_definitions(osl-savedata-tests PRIVATE _WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A000007)
+    target_link_libraries(osl-savedata-tests PRIVATE onecore bcrypt advapi32 -pthread)
+else()
+    target_link_libraries(osl-savedata-tests PRIVATE Threads::Threads)
 endif()
 
 add_executable(osl-ui-text-tests EXCLUDE_FROM_ALL tests/ui_text_tests.cpp)

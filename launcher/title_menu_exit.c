@@ -196,16 +196,27 @@ static int plan_refined(const unsigned char *image, uint64_t size, uint64_t stub
     return 1;
 }
 
+/* The four-row variants behind one Classic lookup, made from the three rows the game ships. */
+static int classic_rows(const unsigned char *image, uint64_t size, uint64_t disp_site, int32_t shown[4], char *error,
+                        size_t error_size) {
+    const int64_t table = (int64_t)disp_site + 4 + read32(image + disp_site);
+    if (table < 0 || (uint64_t)table + 12 > size) return fail(error, error_size, "Classic menu table is out of range");
+    int32_t rows[3];
+    memcpy(rows, image + table, 12);
+    if (rows[1] - rows[0] != 6 || rows[2] - rows[1] != 12) return fail(error, error_size, "Classic menu table differs");
+    shown[0] = rows[0] + 1;
+    shown[1] = rows[1] + 1;
+    shown[2] = rows[1] + 7;
+    shown[3] = rows[2] + 1;
+    return 1;
+}
+
 static int plan_classic_table(const unsigned char *image, uint64_t size, uint64_t stub_offset, uint64_t lookup,
                               size_t bound_at, size_t disp_at, OslTitleExitPlan *plan, char *error,
                               size_t error_size) {
     const uint64_t disp_site = lookup + disp_at;
-    const int64_t table = (int64_t)disp_site + 4 + read32(image + disp_site);
-    if (table < 0 || (uint64_t)table + 12 > size) return fail(error, error_size, "Classic menu table is out of range");
-    int32_t rows[4];
-    memcpy(rows, image + table, 12);
-    if (rows[1] - rows[0] != 6 || rows[2] - rows[1] != 12) return fail(error, error_size, "Classic menu table differs");
-    const int32_t shown[4] = {rows[0] + 1, rows[1] + 1, rows[1] + 7, rows[2] + 1};
+    int32_t shown[4];
+    if (!classic_rows(image, size, disp_site, shown, error, error_size)) return 0;
     const size_t at = emit(plan, shown, CLASSIC_TABLE_BYTES);
     if (at == (size_t)-1) return fail(error, error_size, "no room for the Classic tables");
     if (!add_byte(plan, image, lookup + bound_at, 3)) return fail(error, error_size, "Classic menu patch plan is full");
@@ -300,6 +311,70 @@ int osl_apply_title_menu_exit(unsigned char *image, uint64_t image_size, uint64_
         return 0;
     for (size_t i = 0; i < plan.count; ++i) memcpy(image + plan.patches[i].at, plan.patches[i].bytes, plan.patches[i].length);
     memcpy(image + stub_offset, plan.stub, plan.stub_used);
+    return 1;
+}
+
+static void add_bytes(OslTitleExitTranslated *out, const unsigned char *image, uint64_t from, uint64_t at, uint8_t size,
+                      unsigned char first) {
+    OslTitleExitBytes *patch = &out->bytes[out->byte_count++];
+    patch->from = from;
+    patch->at = at;
+    patch->size = size;
+    memcpy(patch->expected, image + at, size);
+    patch->replacement[0] = first; /* the rest of a longer immediate stays zero */
+}
+
+static void add_hook(OslTitleExitTranslated *out, const unsigned char *image, int kind, uint64_t at, uint8_t size,
+                     uint64_t target) {
+    OslTitleExitHook *hook = &out->hooks[kind];
+    hook->at = at;
+    hook->size = size;
+    hook->target = target;
+    memcpy(hook->expected, image + at, size);
+    ++out->hook_count;
+}
+
+int osl_title_exit_translated(const unsigned char *image, uint64_t size, OslTitleExitTranslated *out, char *error,
+                              size_t error_size) {
+    memset(out, 0, sizeof(*out));
+    uint64_t ctor, up, down, confirm, result, rows, classic_row, other, look_a, look_b, look_c;
+    const struct {
+        const Signature *signature;
+        uint64_t *site;
+    } sites[] = {{&refined_ctor, &ctor},       {&refined_up, &up},         {&refined_down, &down},
+                 {&refined_confirm, &confirm}, {&refined_result, &result}, {&refined_rows, &rows},
+                 {&classic_down, &classic_row}, {&classic_other, &other},  {&classic_lookup_a, &look_a},
+                 {&classic_lookup_b, &look_b}, {&classic_lookup_c, &look_c}};
+    for (size_t i = 0; i < sizeof(sites) / sizeof(*sites); ++i) {
+        const int found = find_site(image, size, sites[i].signature, sites[i].site);
+        if (found != 1) return fail(error, error_size, found ? "title menu code is ambiguous" : "title menu code not found");
+    }
+
+    add_bytes(out, image, ctor, ctor + 6, 1, REFINED_ROW_EXIT + 1);
+    add_bytes(out, image, up + 6, up + 8, 1, 0xff);
+    add_bytes(out, image, down + 6, down + 8, 1, 0xff);
+    add_bytes(out, image, classic_row + 13, classic_row + 15, 4, 3);
+    add_bytes(out, image, classic_row + 19, classic_row + 21, 1, 3);
+    add_bytes(out, image, look_a + 9, look_a + 12, 1, 3);
+    add_bytes(out, image, look_b + 7, look_b + 10, 1, 3);
+    add_bytes(out, image, look_c + 9, look_c + 12, 1, 3);
+
+    add_hook(out, image, OSL_TITLE_EXIT_REFINED_RESULT, result, 6, 0);
+    add_hook(out, image, OSL_TITLE_EXIT_REFINED_MODE, confirm + REFINED_BLOCK_AT, 3, result);
+    add_hook(out, image, OSL_TITLE_EXIT_CLASSIC_CONFIRM, other, 2, 0);
+    add_hook(out, image, OSL_TITLE_EXIT_CLASSIC_ROW_A, look_a + 22, 3, 0);
+    add_hook(out, image, OSL_TITLE_EXIT_CLASSIC_ROW_B, look_b + 20, 4, 0);
+    add_hook(out, image, OSL_TITLE_EXIT_CLASSIC_ROW_C, look_c + 25, 3, 0);
+    if (!classic_rows(image, size, look_a + 18, out->hooks[OSL_TITLE_EXIT_CLASSIC_ROW_A].rows, error, error_size) ||
+        !classic_rows(image, size, look_b + 16, out->hooks[OSL_TITLE_EXIT_CLASSIC_ROW_B].rows, error, error_size) ||
+        !classic_rows(image, size, look_c + 21, out->hooks[OSL_TITLE_EXIT_CLASSIC_ROW_C].rows, error, error_size))
+        return 0;
+
+    int32_t variants[REFINED_ROW_COUNT];
+    memcpy(variants, image + rows, sizeof(variants));
+    for (int i = 0; i < REFINED_ROW_COUNT; ++i) ++variants[i];
+    out->rows_at = rows;
+    memcpy(out->rows, variants, sizeof(variants));
     return 1;
 }
 

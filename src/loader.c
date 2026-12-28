@@ -9,6 +9,7 @@
 #include "runtime.h"
 #include "trophies/trophy_runtime.h"
 #include "oslgpu.h"
+#include "osl_button_config.h"
 #include "osl_cheats.h"
 #include "runtime_cheats.h"
 #include "osl_launcher.h"
@@ -514,6 +515,29 @@ static void apply_unlock_bookshelf(const OslGameBuild *build, unsigned char *stu
     }
     protect(stubs,stub_bytes,5);
 }
+#if defined(__aarch64__)
+static OslTitleExitTranslated translated_title_exit;
+static int translated_title_exit_ready;
+/* The hooks, then the menu's row variants: data the translated game reads from the image, in a page already protected. */
+static void install_translated_title_exit(const Segment *segments, uint64_t count) {
+    char error[200]="";
+    if (!translated_title_exit_ready) return;
+    if (!recomp_install_title_exit(&translated_title_exit,error,sizeof(error))) {
+        printf("Title menu Exit Game: unavailable: %s\n",error);
+        return;
+    }
+    const uint64_t at=translated_title_exit.rows_at;
+    for (uint64_t i=0;i<count;++i)
+        if (at>=segments[i].address && at-segments[i].address<segments[i].size) {
+            protect(image+segments[i].address,round_page(segments[i].size),6);
+            memcpy(image+at,translated_title_exit.rows,sizeof(translated_title_exit.rows));
+            protect(image+segments[i].address,round_page(segments[i].size),(unsigned)segments[i].flags);
+            puts("Title menu Exit Game: installed in the translated game");
+            return;
+        }
+    puts("Title menu Exit Game: unavailable: the menu rows are outside the game image");
+}
+#endif
 static void apply_title_menu_exit(const char *app0, const char *image_dir, unsigned char *stubs, uint64_t stub_offset,
                                   size_t stub_bytes, uint64_t size) {
     char error[320]="";
@@ -523,12 +547,42 @@ static void apply_title_menu_exit(const char *app0, const char *image_dir, unsig
         return;
     }
     osl_title_menu_exit_set_host(runtime_exit_clean);
+#if defined(__aarch64__)
+    /* The translated game never executes the image's code: find the sites now and hook them after recomp_prepare. */
+    translated_title_exit_ready=osl_title_exit_translated(image,size,&translated_title_exit,error,sizeof(error));
+    if (!translated_title_exit_ready) printf("Title menu Exit Game: unavailable: %s\n",error);
+    return;
+#endif
     if (!osl_apply_title_menu_exit(image,size,stub_offset,stub_bytes,(uint64_t)(uintptr_t)osl_title_menu_exit_request,error,sizeof(error))) {
         printf("Title menu Exit Game: unavailable: %s\n",error);
         return;
     }
     protect(stubs,stub_bytes,5);
     puts("Title menu Exit Game: installed");
+}
+#if defined(__aarch64__)
+static uint64_t translated_evade_site;
+/* The list's patch, listed to the translator (EvadeButtonsPatchList). */
+static void install_translated_evade_buttons(void) {
+    if (!translated_evade_site) return;
+    if (recomp_set_patch(translated_evade_site,1))
+        puts("Button Config: Refined's Evade also takes the face buttons");
+    else
+        puts("Button Config: Refined's Evade keeps L1, R1, L2 and R2 only: the translated game has no such patch");
+}
+#endif
+static void apply_evade_buttons(int known_build, uint64_t size) {
+    char error[160]="not a supported game build";
+#if defined(__aarch64__)
+    /* The translated game never executes the image's code: find the site now and switch it after recomp_prepare. */
+    translated_evade_site=known_build ? osl_find_evade_buttons(image,size,error,sizeof(error)) : 0;
+    if (!translated_evade_site) printf("Button Config: Refined's Evade keeps L1, R1, L2 and R2 only: %s\n",error);
+    return;
+#endif
+    if (known_build && osl_apply_evade_buttons(image,size,error,sizeof(error)))
+        puts("Button Config: Refined's Evade also takes the face buttons");
+    else
+        printf("Button Config: Refined's Evade keeps L1, R1, L2 and R2 only: %s\n",error);
 }
 /* Only the eboot's own code is searched: the bundled modules are linked after it. */
 #if defined(__aarch64__)
@@ -852,7 +906,7 @@ static void install_text_translation(const char *settings_file, const char *imag
         for (size_t k=0;table && k<overlays[i].count;++k)
             table[k]=(RuntimeFilePatch){overlays[i].patches[k].offset,overlays[i].patches[k].size,overlays[i].patches[k].data};
         if (!table || runtime_file_overlay(guest,overlays[i].length,table,overlays[i].count))
-            printf("Menu & Subtitles: %s could not be overlaid, it keeps its own text\n",overlays[i].archive);
+            printf("Menu & Subtitles: %s could not be overlaid, it keeps its own text and button prompts\n",overlays[i].archive);
         free(table);
     }
     install_visual_watches();
@@ -891,6 +945,12 @@ static const char *command_line(int argc, char **argv) {
     return line;
 #endif
 }
+#ifdef _WIN32
+#define LAUNCHER_RENDERER_NAMES "auto|software|direct3d11"
+#else
+#define LAUNCHER_RENDERER_NAMES "auto|software"
+#endif
+
 #ifdef __APPLE__
 static void run_launcher_job(void *arg) {
     struct { const OslLauncherConfig *config; OslLauncherResult result; } *job=arg;
@@ -977,9 +1037,9 @@ int main(int argc, char **argv) {
 #endif
     int cpu_only = 0, strict_imports = 0, check_imports = 0;
     unsigned timeout_seconds = 0;
-    int skip_launcher = 0, force_launcher = 0;
+    int skip_launcher = 0, force_launcher = 0, keep_log = 0;
     const char *game_package=NULL, *update_package=NULL;
-    const char *boot=NULL, *app0=NULL, *user_dir=NULL, *logs_dir=NULL, *log_file=NULL;
+    const char *boot=NULL, *app0=NULL, *user_dir=NULL, *logs_dir=NULL, *log_file=NULL, *launcher_renderer=NULL;
     int first_option = 1;
     if (argc > 1 && strncmp(argv[1], "--", 2)) { boot = argv[1]; first_option = 2; }
     for (int i = first_option; i < argc; ++i) {
@@ -999,9 +1059,17 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(argv[i], "--osl-skip-launcher")) skip_launcher = 1;
         else if (!strcmp(argv[i], "--launcher")) force_launcher = 1;
+        else if (!strcmp(argv[i], "--keep-log")) keep_log = 1;
+        else if (!strcmp(argv[i], "--launcher-renderer")) {
+            if (i+1>=argc || !osl_launcher_renderer_known(argv[i+1])) {
+                fprintf(stderr, "--launcher-renderer needs one of: %s\n", LAUNCHER_RENDERER_NAMES);
+                return 1;
+            }
+            launcher_renderer=argv[++i];
+        }
         else if (!strcmp(argv[i], "--timeout") && i+1<argc) timeout_seconds=(unsigned)strtoul(argv[++i],NULL,10);
         else {
-            fprintf(stderr, "Unknown option: %s\nUsage: %s [boot.bin] [--cpu-only] [--strict-imports] [--check-imports] [--app0 dir] [--user dir] [--logs dir] [--log file] [--osl-skip-launcher] [--launcher] [--game=package.pkg] [--update=package.pkg] [--timeout seconds]\n", argv[i], argv[0]);
+            fprintf(stderr, "Unknown option: %s\nUsage: %s [boot.bin] [--cpu-only] [--strict-imports] [--check-imports] [--app0 dir] [--user dir] [--logs dir] [--log file] [--osl-skip-launcher] [--launcher] [--keep-log] [--launcher-renderer %s] [--game=package.pkg] [--update=package.pkg] [--timeout seconds]\n", argv[i], argv[0], LAUNCHER_RENDERER_NAMES);
             return 1;
         }
     }
@@ -1025,6 +1093,7 @@ int main(int argc, char **argv) {
         log_host();
         atexit(runtime_log_flush);
         runtime_log_set_detailed(osl_detailed_logging(settings_file));
+        if (keep_log) runtime_log_keep();
         runtime_log_install_cleanup();
         if (!osl_logs_directory(paths.logs_dir,log_path,log_folder,sizeof(log_folder)))
             snprintf(log_folder,sizeof(log_folder),"%s",paths.logs_dir);
@@ -1039,7 +1108,7 @@ int main(int argc, char **argv) {
     log_cpu();
     if (!cpu_only && !check_imports) {
         renderer_settings_file=settings_file;
-        OslLauncherConfig launcher={app0,paths.image_dir,user_dir,settings_file,log_folder,skip_launcher,force_launcher,system_usable,log_path[0] ? log_path : NULL,game_package,update_package};
+        OslLauncherConfig launcher={app0,paths.image_dir,user_dir,settings_file,log_folder,skip_launcher,force_launcher,system_usable,log_path[0] ? log_path : NULL,game_package,update_package,launcher_renderer};
 #ifdef __APPLE__
         /* Cocoa: the launcher's SDL window must live on the process main thread (osl_main_thread.h). */
         struct { const OslLauncherConfig *config; OslLauncherResult result; } launch={&launcher,OSL_LAUNCHER_QUIT};
@@ -1311,6 +1380,8 @@ int main(int argc, char **argv) {
                           round_page(size)+lzcnt_stub_bytes+bookshelf_stub_bytes,title_exit_stub_bytes,size);
     install_text_glyphs(image,size);
     install_prompt_word(image,size);
+    apply_evade_buttons(known_build,size);
+    if (known_build) runtime_shop_start(image,size);
     unsigned char *cheat_stubs=image+round_page(size)+lzcnt_stub_bytes+bookshelf_stub_bytes+title_exit_stub_bytes;
     if (install_cheats(settings_file,known_build,segments,ns,size,cheat_stubs,cheat_stubs+cheat_stub_bytes)) protect(cheat_stubs,cheat_stub_bytes,5);
 #ifdef _WIN32
@@ -1380,6 +1451,8 @@ int main(int argc, char **argv) {
             runtime_experience_set_available(0,translated_cheat_flags+OSL_CHEAT_COUNT);
         }
     }
+    install_translated_title_exit(segments,ns);
+    install_translated_evade_buttons();
     runtime_cheats_apply(); /* the cheats' patches exist now: switch them to the saved state */
     /* The translated game never reads the image: the resolution is done by hooks at its sites, not by the patch above. */
     if (render_resolution!=&osl_resolutions[0] || aspect_ratio!=&osl_aspect_ratios[0]) {

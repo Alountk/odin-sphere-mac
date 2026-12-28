@@ -85,6 +85,7 @@ struct GameBuild {
     TextLanguageMode text_mode;
     const char* merged_sfo_version = nullptr; // VERSION of a complete (gd) package of the finished APP_VER; needs no base
     std::span<const KnownEntryProfile> prompt_profiles = {}; // button art taken without verified source blocks
+    const char* save_region = nullptr; // for releases of different regions that share a Title ID and so their saves
     bool runs_translated_on_device = false; // the translator has been tried on this executable (macOS, OSL_GAME_DYLIB)
 };
 
