@@ -118,7 +118,10 @@ targets=(odin_sphere_leifthrasir)
 feature_tests=(osl-cheats-tests osl-text-tests osl-ui-text-tests osl-bug-report-tests osl-build-diagnostics-tests
                osl-runtime-stability-tests osl-runtime-overlay-tests osl-launcher-asset-tests osl-frame-pacing-tests
                osl-renderer-selection-tests osl-buffer-arena-tests osl-update-network-tests osl-opengl-backend-tests
-               osl-opengl-perf-tests)
+               osl-opengl-perf-tests osl-savedata-tests osl-save-page-tests osl-launcher-frame-tests
+               osl-other-process-tests)
+# Not here: osl-key-door-tests runs x86 game code, and osl-shop-tests fails two checks on macOS.
+((game_dylib)) && feature_tests+=(osl-resolution-hook-tests osl-cheat-hook-tests osl-title-exit-hook-tests)
 ((test)) && targets+=(osl-tests osl-log-tests osl-trophy-tests osl-window-tests osl-cursor-tests osl-runtime-tests
                       osl-tiling-tests osl-update-tests osl-isa-tests osl-notice-tests "${feature_tests[@]}")
 ninja -C "$build_dir" "${targets[@]}"

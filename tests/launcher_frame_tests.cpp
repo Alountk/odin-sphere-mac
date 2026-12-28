@@ -702,7 +702,7 @@ void TestLauncherStartup() {
     const size_t parsed = loader.find("\"--launcher-renderer\"");
     CHECK(parsed != std::string::npos && parsed < loader.find("osl_resolve_paths(&request,&paths)) fail("));
     CHECK(loader.find("osl_launcher_renderer_known(argv[i+1])") != std::string::npos);
-    CHECK(loader.find("log_path[0] ? log_path : NULL,launcher_renderer}") != std::string::npos);
+    CHECK(loader.find("game_package,update_package,launcher_renderer}") != std::string::npos);
     CHECK(loader.find("[--launcher-renderer %s]") != std::string::npos);
     CHECK(header.find("const char *launcher_renderer;") != std::string::npos && header.find("int osl_launcher_renderer_known(") != std::string::npos);
     const std::string requested = Between(app, "std::string RequestedRenderer(", "bool SoftwareRecovery(");
