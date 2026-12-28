@@ -18,3 +18,4 @@ Branch `feat/upstream-v0.4.0` (main stays untouched). Upstream: saulob/odin-sphe
 - L2 (2026-12-28): saves backed up to dist/save-backup-2026-12-28 before the merge.
 - L3: macOS fixes needed: Metal surface cast (Homebrew vulkan-headers 1.4.370), shop memory read through mach, field order in GameBuild, one size_t in button_remap_tests, two source checks in game_tests.
 - L4: not run on macOS: key-door tests (Linux/Windows x86 code); runtime tests do not build (files untouched by the merge). Failing: shop tests (2), ui-text tests (2 checks: texts without pt-BR).
+- L5: review granted by the user, but native START stopped with lens_context_budget_exceeded (135 files, 15741 lines): no review was run for this merge.
