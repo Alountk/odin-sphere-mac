@@ -515,6 +515,29 @@ static void apply_unlock_bookshelf(const OslGameBuild *build, unsigned char *stu
     }
     protect(stubs,stub_bytes,5);
 }
+#if defined(__aarch64__)
+static OslTitleExitTranslated translated_title_exit;
+static int translated_title_exit_ready;
+/* The hooks, then the menu's row variants: data the translated game reads from the image, in a page already protected. */
+static void install_translated_title_exit(const Segment *segments, uint64_t count) {
+    char error[200]="";
+    if (!translated_title_exit_ready) return;
+    if (!recomp_install_title_exit(&translated_title_exit,error,sizeof(error))) {
+        printf("Title menu Exit Game: unavailable: %s\n",error);
+        return;
+    }
+    const uint64_t at=translated_title_exit.rows_at;
+    for (uint64_t i=0;i<count;++i)
+        if (at>=segments[i].address && at-segments[i].address<segments[i].size) {
+            protect(image+segments[i].address,round_page(segments[i].size),6);
+            memcpy(image+at,translated_title_exit.rows,sizeof(translated_title_exit.rows));
+            protect(image+segments[i].address,round_page(segments[i].size),(unsigned)segments[i].flags);
+            puts("Title menu Exit Game: installed in the translated game");
+            return;
+        }
+    puts("Title menu Exit Game: unavailable: the menu rows are outside the game image");
+}
+#endif
 static void apply_title_menu_exit(const char *app0, const char *image_dir, unsigned char *stubs, uint64_t stub_offset,
                                   size_t stub_bytes, uint64_t size) {
     char error[320]="";
@@ -524,6 +547,12 @@ static void apply_title_menu_exit(const char *app0, const char *image_dir, unsig
         return;
     }
     osl_title_menu_exit_set_host(runtime_exit_clean);
+#if defined(__aarch64__)
+    /* The translated game never executes the image's code: find the sites now and hook them after recomp_prepare. */
+    translated_title_exit_ready=osl_title_exit_translated(image,size,&translated_title_exit,error,sizeof(error));
+    if (!translated_title_exit_ready) printf("Title menu Exit Game: unavailable: %s\n",error);
+    return;
+#endif
     if (!osl_apply_title_menu_exit(image,size,stub_offset,stub_bytes,(uint64_t)(uintptr_t)osl_title_menu_exit_request,error,sizeof(error))) {
         printf("Title menu Exit Game: unavailable: %s\n",error);
         return;
@@ -1405,6 +1434,7 @@ int main(int argc, char **argv) {
             runtime_experience_set_available(0,translated_cheat_flags+OSL_CHEAT_COUNT);
         }
     }
+    install_translated_title_exit(segments,ns);
     runtime_cheats_apply(); /* the cheats' patches exist now: switch them to the saved state */
     /* The translated game never reads the image: the resolution is done by hooks at its sites, not by the patch above. */
     if (render_resolution!=&osl_resolutions[0] || aspect_ratio!=&osl_aspect_ratios[0]) {

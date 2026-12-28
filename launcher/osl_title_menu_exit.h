@@ -57,6 +57,47 @@ int osl_title_exit_validate(const OslTitleExitPlan *plan, const unsigned char *i
 int osl_apply_title_menu_exit(unsigned char *image, uint64_t image_size, uint64_t stub_offset, size_t stub_bytes,
                               uint64_t exit_request, char *error, size_t error_size);
 
+/* The same changes for the translated game, which never executes the image's code: switchable byte patches and site
+ * hooks listed to the translator, and the Refined row variants, which are data the host writes into the image. */
+typedef struct {
+    uint64_t from, at; /* an instruction start at or before `at`, and the bytes to change */
+    uint8_t size;
+    uint8_t expected[4], replacement[4];
+} OslTitleExitBytes;
+
+enum {
+    OSL_TITLE_EXIT_REFINED_RESULT,
+    OSL_TITLE_EXIT_REFINED_MODE,
+    OSL_TITLE_EXIT_CLASSIC_CONFIRM,
+    OSL_TITLE_EXIT_CLASSIC_ROW_A,
+    OSL_TITLE_EXIT_CLASSIC_ROW_B,
+    OSL_TITLE_EXIT_CLASSIC_ROW_C,
+    OSL_TITLE_EXIT_HOOKS
+};
+
+enum { OSL_TITLE_EXIT_MAX_BYTES = 8, OSL_TITLE_EXIT_ROWS_BYTES = 20 };
+
+typedef struct {
+    uint64_t at;
+    uint8_t size;
+    uint8_t expected[8];
+    uint64_t target; /* where the hook leaves for; 0 when it does not leave (or skips the instruction) */
+    int32_t rows[4]; /* the Classic lookups: what each row loads */
+} OslTitleExitHook;
+
+typedef struct {
+    OslTitleExitBytes bytes[OSL_TITLE_EXIT_MAX_BYTES];
+    size_t byte_count;
+    OslTitleExitHook hooks[OSL_TITLE_EXIT_HOOKS]; /* indexed by kind */
+    size_t hook_count;
+    uint64_t rows_at;
+    uint8_t rows[OSL_TITLE_EXIT_ROWS_BYTES];
+} OslTitleExitTranslated;
+
+/* Finds the sites and describes the changes, writing nothing to the image. Returns 0 and a message in `error`. */
+int osl_title_exit_translated(const unsigned char *image, uint64_t image_size, OslTitleExitTranslated *out, char *error,
+                              size_t error_size);
+
 /* The host's clean shutdown, called by the request below. */
 void osl_title_menu_exit_set_host(void (*host)(void));
 

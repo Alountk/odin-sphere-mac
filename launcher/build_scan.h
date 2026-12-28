@@ -2,6 +2,8 @@
 // image records its result) and of the unsupported-build diagnostics. Read-only; patches run on scratch copies only.
 #pragma once
 
+#include "osl_title_menu_exit.h"
+
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -96,6 +98,11 @@ ScanResult ScanGameFolder(const std::filesystem::path& app0);
 // instruction) and the Experience Multiplier (no jump) (osl_cheat_hook_sites). Empty when the file cannot be mapped or no
 // cheat is found. Offsets are the image offsets the translator uses for the same file.
 std::string CheatPatchList(const std::filesystem::path& eboot);
+
+// The lines of the same list for the title menu Exit Game (osl_title_exit_translated): the text of `translated`, and the
+// list for an eboot file, empty when it cannot be mapped or its menu code is not found.
+std::string TitleExitPatchText(const OslTitleExitTranslated& translated);
+std::string TitleExitPatchList(const std::filesystem::path& eboot);
 
 // The resolution sites at `offsets`: the instructions of the first template build that has resolution sites, moved.
 // Empty when the offsets do not match that template's site count.

@@ -10,6 +10,7 @@
 
 #include "osl_cheats.h"
 #include "osl_resolution.h"
+#include "osl_title_menu_exit.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,6 +39,11 @@ int recomp_apply_resolution(const OslResolutionSite *sites, size_t count, const 
  * recomp_prepare. */
 int recomp_install_cheat_hooks(const OslCheatHookSite *sites, size_t count, const unsigned char *image, volatile uint8_t *flags,
                                char *error, size_t error_size);
+
+/* Gives the translated eboot its title menu Exit Game (osl_title_exit_translated): installs the site hooks and switches
+ * the byte patches on. Returns 0 and a message in `error`, with nothing changed, when the translated game lacks a site.
+ * The caller writes the row variants into the image. Call after recomp_prepare. */
+int recomp_install_title_exit(const OslTitleExitTranslated *plan, char *error, size_t error_size);
 
 /* Switches a patch of the translated eboot (a translator `bytes` or whole-instruction patch) by the image offset it was
  * listed with. 0 when the translated game holds no such patch. */

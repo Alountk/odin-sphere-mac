@@ -48,6 +48,7 @@
 #include "cpk_patch.h"
 #include "crash_report.h"
 #include "game_files.h"
+#include "build_scan.h"
 #include "game_install.h"
 #include "game_profile.h"
 #include "hang_report.h"
@@ -5787,6 +5788,57 @@ void CountTitleExit() {
     ++g_title_exit_calls;
 }
 
+// The same menu changes for the translated game: byte patches and site hooks, with the image left as it was.
+void TestTitleMenuExitTranslated() {
+    char error[320] = "";
+    const TitleExitFixture fixture = TitleExitImage();
+    const std::vector<unsigned char> before = fixture.image;
+    OslTitleExitTranslated translated;
+    CHECK(osl_title_exit_translated(fixture.image.data(), fixture.size, &translated, error, sizeof(error)));
+    CHECK(fixture.image == before);
+    const auto site = [&](const char* name) { return fixture.sites.at(name); };
+
+    const struct {
+        const char* name;
+        size_t from, at, size;
+        unsigned char value;
+    } bytes[] = {{"refined_ctor", 0, 6, 1, 5},        {"refined_up", 6, 8, 1, 0xff},      {"refined_down", 6, 8, 1, 0xff},
+                 {"classic_down", 13, 15, 4, 3},      {"classic_down", 19, 21, 1, 3},     {"classic_lookup_a", 9, 12, 1, 3},
+                 {"classic_lookup_b", 7, 10, 1, 3},   {"classic_lookup_c", 9, 12, 1, 3}};
+    CHECK(translated.byte_count == std::size(bytes));
+    for (size_t i = 0; i < std::size(bytes) && i < translated.byte_count; ++i) {
+        const OslTitleExitBytes& p = translated.bytes[i];
+        CHECK(p.from == site(bytes[i].name) + bytes[i].from && p.at == site(bytes[i].name) + bytes[i].at);
+        CHECK(p.size == bytes[i].size && p.replacement[0] == bytes[i].value);
+        CHECK(std::memcmp(p.expected, fixture.image.data() + p.at, p.size) == 0);
+    }
+
+    CHECK(translated.hook_count == OSL_TITLE_EXIT_HOOKS);
+    const auto hook = [&](int kind) -> const OslTitleExitHook& { return translated.hooks[kind]; };
+    CHECK(hook(OSL_TITLE_EXIT_REFINED_RESULT).at == site("refined_result") && hook(OSL_TITLE_EXIT_REFINED_RESULT).size == 6);
+    CHECK(hook(OSL_TITLE_EXIT_REFINED_MODE).at == site("refined_confirm") + 24 &&
+          hook(OSL_TITLE_EXIT_REFINED_MODE).target == site("refined_result"));
+    CHECK(hook(OSL_TITLE_EXIT_CLASSIC_CONFIRM).at == site("classic_other") && hook(OSL_TITLE_EXIT_CLASSIC_CONFIRM).size == 2);
+    CHECK(hook(OSL_TITLE_EXIT_CLASSIC_ROW_A).at == site("classic_lookup_a") + 22);
+    CHECK(hook(OSL_TITLE_EXIT_CLASSIC_ROW_B).at == site("classic_lookup_b") + 20);
+    CHECK(hook(OSL_TITLE_EXIT_CLASSIC_ROW_C).at == site("classic_lookup_c") + 25);
+    const std::array<int32_t, 4> a = {6, 12, 18, 24};
+    CHECK(std::memcmp(hook(OSL_TITLE_EXIT_CLASSIC_ROW_A).rows, a.data(), sizeof(a)) == 0);
+
+    CHECK(translated.rows_at == site("refined_rows"));
+    const std::array<int32_t, 5> variants = {1, 49, 13, 25, 37};
+    CHECK(std::memcmp(translated.rows, variants.data(), sizeof(variants)) == 0);
+
+    const std::string list = TitleExitPatchText(translated);
+    CHECK(std::count(list.begin(), list.end(), '\n') == 8 + OSL_TITLE_EXIT_HOOKS);
+    char line[96];
+    std::snprintf(line, sizeof(line), "bytes %zx %zx 04 05\n", site("refined_ctor"), site("refined_ctor") + 6);
+    CHECK(list.find(line) != std::string::npos);
+
+    const TitleExitFixture incomplete = TitleExitImage({"classic_other"});
+    CHECK(!osl_title_exit_translated(incomplete.image.data(), incomplete.size, &translated, error, sizeof(error)));
+}
+
 void TestTitleMenuExit() {
     char error[320] = "";
     const TitleExitFixture fixture = TitleExitImage();
@@ -6924,6 +6976,7 @@ int main(int argc, char** argv) {
     TestScannedMappingFixtures();
     TestBuildMappingDiagnostics();
     TestTitleMenuExit();
+    TestTitleMenuExitTranslated();
     TestTitleExitAssets();
     TestIssue4TitleExitInstallLabel();
     TestAsiaBuild();
