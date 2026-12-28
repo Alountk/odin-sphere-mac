@@ -240,6 +240,14 @@ target_link_libraries(osl-launcher-frame-tests PRIVATE osl_launcher_core)
 set_target_properties(osl-launcher-frame-tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_compile_options(osl-launcher-frame-tests PRIVATE -Wall -Wextra -Werror)
 
+# Finding a second running copy of this program; no window.
+if (NOT WIN32)
+    add_executable(osl-other-process-tests EXCLUDE_FROM_ALL ../tests/other_process_tests.cpp)
+    target_link_libraries(osl-other-process-tests PRIVATE osl_launcher_core)
+    set_target_properties(osl-other-process-tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    target_compile_options(osl-other-process-tests PRIVATE -Wall -Wextra -Werror)
+endif()
+
 # The Bug Report page's logic against a stand-in transport and synthetic logs: no window, no network (tools\test.ps1).
 add_executable(osl-bug-report-tests EXCLUDE_FROM_ALL ../tests/bug_report_tests.cpp)
 target_compile_definitions(osl-bug-report-tests PRIVATE OSL_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

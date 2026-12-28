@@ -18,6 +18,11 @@
 #include <iterator>
 #include <string>
 #include <system_error>
+#ifdef __APPLE__
+#include <libproc.h>
+#include <unistd.h>
+#include <vector>
+#endif
 
 namespace osl {
 
@@ -50,6 +55,30 @@ bool OtherProcessRunning(const std::filesystem::path& executable) {
     }
     CloseHandle(snapshot);
     return found;
+}
+
+bool OtherCopyRunning(const std::filesystem::path& executable) { return OtherProcessRunning(executable); }
+#elif defined(__APPLE__)
+// macOS has no /proc: every process's image path comes from libproc.
+bool OtherProcessRunning(const std::filesystem::path& executable) {
+    const int bytes = proc_listpids(PROC_ALL_PIDS, 0, nullptr, 0);
+    if (bytes <= 0) {
+        return false;
+    }
+    std::vector<pid_t> pids(static_cast<size_t>(bytes) / sizeof(pid_t) + 64);
+    const int filled = proc_listpids(PROC_ALL_PIDS, 0, pids.data(), static_cast<int>(pids.size() * sizeof(pid_t)));
+    const pid_t self = getpid();
+    for (size_t i = 0; filled > 0 && i < static_cast<size_t>(filled) / sizeof(pid_t); ++i) {
+        char image[PROC_PIDPATHINFO_MAXSIZE];
+        if (pids[i] <= 0 || pids[i] == self || proc_pidpath(pids[i], image, sizeof(image)) <= 0) {
+            continue;
+        }
+        std::error_code ec;
+        if (std::filesystem::equivalent(image, executable, ec)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool OtherCopyRunning(const std::filesystem::path& executable) { return OtherProcessRunning(executable); }
