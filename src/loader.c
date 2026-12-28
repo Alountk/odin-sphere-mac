@@ -560,8 +560,25 @@ static void apply_title_menu_exit(const char *app0, const char *image_dir, unsig
     protect(stubs,stub_bytes,5);
     puts("Title menu Exit Game: installed");
 }
+#if defined(__aarch64__)
+static uint64_t translated_evade_site;
+/* The list's patch, listed to the translator (EvadeButtonsPatchList). */
+static void install_translated_evade_buttons(void) {
+    if (!translated_evade_site) return;
+    if (recomp_set_patch(translated_evade_site,1))
+        puts("Button Config: Refined's Evade also takes the face buttons");
+    else
+        puts("Button Config: Refined's Evade keeps L1, R1, L2 and R2 only: the translated game has no such patch");
+}
+#endif
 static void apply_evade_buttons(int known_build, uint64_t size) {
     char error[160]="not a supported game build";
+#if defined(__aarch64__)
+    /* The translated game never executes the image's code: find the site now and switch it after recomp_prepare. */
+    translated_evade_site=known_build ? osl_find_evade_buttons(image,size,error,sizeof(error)) : 0;
+    if (!translated_evade_site) printf("Button Config: Refined's Evade keeps L1, R1, L2 and R2 only: %s\n",error);
+    return;
+#endif
     if (known_build && osl_apply_evade_buttons(image,size,error,sizeof(error)))
         puts("Button Config: Refined's Evade also takes the face buttons");
     else
@@ -1435,6 +1452,7 @@ int main(int argc, char **argv) {
         }
     }
     install_translated_title_exit(segments,ns);
+    install_translated_evade_buttons();
     runtime_cheats_apply(); /* the cheats' patches exist now: switch them to the saved state */
     /* The translated game never reads the image: the resolution is done by hooks at its sites, not by the patch above. */
     if (render_resolution!=&osl_resolutions[0] || aspect_ratio!=&osl_aspect_ratios[0]) {

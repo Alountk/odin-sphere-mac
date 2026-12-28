@@ -604,7 +604,8 @@ std::string ResolutionSiteListOfImageDir(const std::filesystem::path& image_dir)
 
 std::string TranslationPatchesOf(const GamePaths& paths) {
     return ResolutionSiteListOfImageDir(paths.image_dir) + CheatPatchList(paths.app0 / "eboot.bin") +
-           TitleExitPatchList(paths.app0 / "eboot.bin");
+           TitleExitPatchList(paths.app0 / "eboot.bin") +
+           EvadeButtonsPatchList(paths.app0 / "eboot.bin");
 }
 
 } // namespace osl

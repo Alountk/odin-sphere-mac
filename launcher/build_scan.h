@@ -104,6 +104,11 @@ std::string CheatPatchList(const std::filesystem::path& eboot);
 std::string TitleExitPatchText(const OslTitleExitTranslated& translated);
 std::string TitleExitPatchList(const std::filesystem::path& eboot);
 
+// The line of the same list that offers the face buttons for Refined's Evade (osl_find_evade_buttons): from an image, and
+// for an eboot file. Empty when the Button Config selector is not found.
+std::string EvadeButtonsPatchText(const unsigned char* image, uint64_t size);
+std::string EvadeButtonsPatchList(const std::filesystem::path& eboot);
+
 // The resolution sites at `offsets`: the instructions of the first template build that has resolution sites, moved.
 // Empty when the offsets do not match that template's site count.
 std::vector<OslResolutionSite> ResolutionSitesAt(std::span<const GameBuild> templates,

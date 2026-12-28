@@ -3,6 +3,8 @@
 // own code and layouts are used where present; a build without files is reported, never passed.
 #include "button_remap_tests.h"
 
+#include "build_scan.h"
+
 #include <SDL3/SDL_gamepad.h>
 
 #include <algorithm>
@@ -184,6 +186,12 @@ void CheckEvadeList(Bytes image, const char* label) {
         std::printf("  %s: %s\n", label, error);
         return;
     }
+    // The translated game takes the same change as one translator `bytes` line, inside `test bl, imm8`.
+    char line[64];
+    std::snprintf(line, sizeof(line), "bytes %llx %llx f0 ff\n", static_cast<unsigned long long>(list - 2),
+                  static_cast<unsigned long long>(list));
+    CHECK(osl::EvadeButtonsPatchText(image.data(), image.size()) == line);
+    CHECK(image == before);
     const Selector original(before, list);
     CHECK(osl_apply_evade_buttons(image.data(), image.size(), error, sizeof(error)) == 1);
     const Selector widened(image, list);

@@ -7,6 +7,7 @@ Branch `feat/upstream-v0.4.0` (main stays untouched). Upstream: saulob/odin-sphe
 - S2: the macOS build compiles and the macOS tests keep their previous results.
 - S3: saves and the new controller remapping are checked in the game before this reaches `main`.
 - S4: title menu Exit Game closes the translated macOS game, in Refined and Classic (the user asked to fix it before the branch is pushed).
+- S5: fix before push the code-review findings the user accepted ("si, arréglalos"): Evade on the face buttons in the translated game, detecting a second running copy on macOS, and running the new tests in build-macos.sh.
 
 ## Tasks
 - T1 (S1) inline, done: merge `upstream/main`, 11 conflicts resolved. README and .recomp.json keep the macOS version.
@@ -14,6 +15,7 @@ Branch `feat/upstream-v0.4.0` (main stays untouched). Upstream: saulob/odin-sphe
 - T3 (S3) inline, done: the user checked saves page, remapping and window size in game.
 - T5 (S4) inline, done: byte patches and site hooks for the title menu in the translated game.
 - T4 inline, done: README mention of the Saves page and controller bindings.
+- T6 (S5) inline, done: translator byte patch for Evade, libproc process check, test list.
 
 ## Log
 - L1: "revisa el repositorio principal y mira si tiene cambios que nos tenemos que traer" / "mientras no rompamos la rama principal me parece bien".
@@ -25,3 +27,4 @@ Branch `feat/upstream-v0.4.0` (main stays untouched). Upstream: saulob/odin-sphe
 - L7 (2026-12-28): T5 tests osl-title-exit-hook-tests 27/0, osl-tests 8624/0. Tests and code were written in one step, so no RED run was observed.
 - L8 (2026-12-28): the user on the in-game check of both title menus: "si, todo perfecto". The window size report was the render resolution counter, not the window.
 - L9 (2026-12-28): review assess of 46e5f81 (base 8e17ba7): medium, under budget, no review due.
+- L10 (2026-12-28): /code-review findings. RED seen for both new tests, then GREEN: osl-other-process-tests 5/0, osl-tests 8624/0, launcher-frame 431/0. `osl-tests --controls` still fails on macOS where it runs x86 code. The user on Evade in game: "funciona". Not fixed: Finder ZIP import and save mount error findings (minor).

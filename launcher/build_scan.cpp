@@ -1,5 +1,7 @@
 #include "build_scan.h"
 
+#include "osl_button_config.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdarg>
@@ -1154,6 +1156,21 @@ std::string TitleExitPatchList(const std::filesystem::path& eboot) {
         return {};
     }
     return TitleExitPatchText(translated);
+}
+
+std::string EvadeButtonsPatchText(const unsigned char* image, uint64_t size) {
+    char error[160];
+    const uint64_t site = osl_find_evade_buttons(image, size, error, sizeof(error));
+    if (!site) return {};
+    // The list is the immediate of `test bl, imm8`, two bytes into the instruction.
+    return Fmt("bytes %llx %llx %02x %02x\n", static_cast<unsigned long long>(site - 2),
+               static_cast<unsigned long long>(site), OSL_EVADE_BUTTONS_ORIGINAL, OSL_EVADE_BUTTONS_WIDENED);
+}
+
+std::string EvadeButtonsPatchList(const std::filesystem::path& eboot) {
+    MappedExecutable mapped;
+    if (!MapExecutable(eboot, mapped).empty()) return {};
+    return EvadeButtonsPatchText(mapped.image.data(), mapped.image.size());
 }
 
 std::string CheatPatchList(const std::filesystem::path& eboot) {
