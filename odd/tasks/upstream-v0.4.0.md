@@ -13,7 +13,7 @@ Branch `feat/upstream-v0.4.0` (main stays untouched). Upstream: saulob/odin-sphe
 - T2 (S2) inline, done: build and tests.
 - T3 (S3) inline, done: the user checked saves page, remapping and window size in game.
 - T5 (S4) inline, done: byte patches and site hooks for the title menu in the translated game.
-- T4 pending: README mention of the Saves page and controller bindings, after T3.
+- T4 inline, done: README mention of the Saves page and controller bindings.
 
 ## Log
 - L1: "revisa el repositorio principal y mira si tiene cambios que nos tenemos que traer" / "mientras no rompamos la rama principal me parece bien".
@@ -24,3 +24,4 @@ Branch `feat/upstream-v0.4.0` (main stays untouched). Upstream: saulob/odin-sphe
 - L6 (2026-12-28, in-game check): "el window size no funciona, creo que esto lo tocamos, no? tanto el controls y la pagina de save funciona benne. El salir se va a la version clasica y cuando le das a salir en la version clasica te devuelve a la nueva." Saves and controls pass. Exit Game: not caused by the merge; `apply_title_menu_exit` patches the x86 image, which the translated game never runs (also true on main, see macos-launcher-findings F11), while the log still says "installed". Window size: symptom to be clarified.
 - L7 (2026-12-28): T5 tests osl-title-exit-hook-tests 27/0, osl-tests 8624/0. Tests and code were written in one step, so no RED run was observed.
 - L8 (2026-12-28): the user on the in-game check of both title menus: "si, todo perfecto". The window size report was the render resolution counter, not the window.
+- L9 (2026-12-28): review assess of 46e5f81 (base 8e17ba7): medium, under budget, no review due.

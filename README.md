@@ -140,11 +140,12 @@ The launcher checks this repository's [latest release](https://github.com/Alount
 ## The launcher
 
 - **Play:** install or reinstall the game, the **Ready to play** status, **Show this launcher**.
+- **Saves:** import a decrypted PS4 save, back up and restore, and export a copy to a folder you choose. Backups go to `user/save_backups` and are never deleted on their own.
 - **Display:** display mode, window size, monitor, aspect ratio, graphics card, VSync, presentation, FSR 1 and RCAS.
 - **Graphics:** render resolution, SMAA, anisotropic filtering.
 - **Gameplay:** Menu & Subtitles language, Skip intro, Unlock Bookshelf, frame rate, the in-game frame counter.
 - **Cheats:** optional modifiers, all off by default. **F10** opens the in-game menu; it changes them for the current session only.
-- **Controls:** controller prompts (PlayStation or Xbox), controller and keyboard bindings, each with **Reset to defaults**.
+- **Controls:** controller prompts (PlayStation or Xbox), controller and keyboard bindings, each with **Reset to defaults**. The game's button prompts follow your controller bindings.
 - **Trophies:** your local PS4 trophy progress.
 - **Bug Report:** preview a privacy-filtered report of the last run and save it as a text file, or open this repository's issue tracker.
 - **About:** versions, folders, **Reset all settings**, and diagnostics.
@@ -161,6 +162,7 @@ Everything lives in `~/Library/Application Support/Odin Sphere Leifthrasir/`, ou
 |---|---|
 | `user/osl.ini` | Launcher and game settings |
 | `user/savedata/` | Your saves |
+| `user/save_backups/` | Backups made from the Saves page |
 | `user/trophy/` | Trophy progress and the list unpacked from your game |
 | `user/cache/<Title ID>/` | Shader cache, so later starts load faster |
 | `logs/` | One log per run; the newest 50 are kept |
